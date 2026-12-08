@@ -1,9 +1,18 @@
 using QuotesApi.Models;
+using QuotesApi.Tests.Fakes;
 
 namespace QuotesApi.Tests.Domain;
 
 public class CollectionTests
 {
+    private static readonly DateTimeOffset FixedNow =
+        new(2001, 2, 3, 4, 5, 6, TimeSpan.Zero);
+
+        private static readonly DateTimeOffset FixedNow1 =
+        new(2006, 2, 5, 4, 5, 7, TimeSpan.Zero);
+
+    private readonly FakeClock _clock = new(FixedNow);
+
     private static Collection NewCollection() => new("Favourites", "owner-1");
 
     [Theory]
@@ -57,26 +66,41 @@ public class CollectionTests
     }
 
     [Fact]
-    public void AddItem_AddsItemWithUtcTimestamp()
+    public void AddItem_StampsItemWithInjectedClockTime()
     {
         var collection = NewCollection();
-        var before = DateTime.UtcNow;
 
-        collection.AddItem(42);
+        collection.AddItem(42, _clock);
 
+        //A date in 2001 can only come from the fake clock, never from the system time
         var item = Assert.Single(collection.Items);
         Assert.Equal(42, item.QuoteId);
+        Assert.Equal(FixedNow.UtcDateTime, item.AddedAt);
         Assert.Equal(DateTimeKind.Utc, item.AddedAt.Kind);
-        Assert.InRange(item.AddedAt, before, DateTime.UtcNow);
+    }
+
+    [Fact]
+    public void AddItem_UsesClockTimeAtMomentOfEachAdd()
+    {
+        var collection = NewCollection();
+
+        collection.AddItem(1, _clock);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        collection.AddItem(2, _clock);
+
+        Assert.Equal(FixedNow.UtcDateTime,
+            collection.Items.Single(i => i.QuoteId == 1).AddedAt);
+        Assert.Equal(FixedNow.AddMinutes(5).UtcDateTime,
+            collection.Items.Single(i => i.QuoteId == 2).AddedAt);
     }
 
     [Fact]
     public void AddItem_WithDuplicateQuoteId_Throws()
     {
         var collection = NewCollection();
-        collection.AddItem(7);
+        collection.AddItem(7, _clock);
 
-        var ex = Assert.Throws<DomainException>(() => collection.AddItem(7));
+        var ex = Assert.Throws<DomainException>(() => collection.AddItem(7, _clock));
 
         Assert.Contains("already", ex.Message);
         Assert.Single(collection.Items);
@@ -89,7 +113,7 @@ public class CollectionTests
     {
         var collection = NewCollection();
 
-        Assert.Throws<DomainException>(() => collection.AddItem(quoteId));
+        Assert.Throws<DomainException>(() => collection.AddItem(quoteId, _clock));
     }
 
     [Fact]
@@ -99,7 +123,7 @@ public class CollectionTests
 
         for (var quoteId = 1; quoteId <= Collection.MaxItems; quoteId++)
         {
-            collection.AddItem(quoteId);
+            collection.AddItem(quoteId, _clock);
         }
 
         Assert.Equal(50, collection.Items.Count);
@@ -111,10 +135,10 @@ public class CollectionTests
         var collection = NewCollection();
         for (var quoteId = 1; quoteId <= Collection.MaxItems; quoteId++)
         {
-            collection.AddItem(quoteId);
+            collection.AddItem(quoteId, _clock);
         }
 
-        Assert.Throws<DomainException>(() => collection.AddItem(51));
+        Assert.Throws<DomainException>(() => collection.AddItem(51, _clock));
         Assert.Equal(50, collection.Items.Count);
     }
 
@@ -122,8 +146,8 @@ public class CollectionTests
     public void RemoveItem_RemovesExistingItem()
     {
         var collection = NewCollection();
-        collection.AddItem(1);
-        collection.AddItem(2);
+        collection.AddItem(1, _clock);
+        collection.AddItem(2, _clock);
 
         collection.RemoveItem(1);
 
@@ -137,11 +161,11 @@ public class CollectionTests
         var collection = NewCollection();
         for (var quoteId = 1; quoteId <= Collection.MaxItems; quoteId++)
         {
-            collection.AddItem(quoteId);
+            collection.AddItem(quoteId, _clock);
         }
 
         collection.RemoveItem(10);
-        collection.AddItem(100);
+        collection.AddItem(100, _clock);
 
         Assert.Equal(50, collection.Items.Count);
     }
@@ -150,7 +174,7 @@ public class CollectionTests
     public void RemoveItem_WhenQuoteNotInCollection_ThrowsNotFound()
     {
         var collection = NewCollection();
-        collection.AddItem(1);
+        collection.AddItem(1, _clock);
 
         Assert.Throws<DomainNotFoundException>(() => collection.RemoveItem(99));
         Assert.Single(collection.Items);
@@ -160,7 +184,7 @@ public class CollectionTests
     public void Items_CannotBeModifiedFromOutside()
     {
         var collection = NewCollection();
-        collection.AddItem(1);
+        collection.AddItem(1, _clock);
 
         Assert.False(collection.Items is List<CollectionItem>);
         var asCollection = Assert.IsAssignableFrom<ICollection<CollectionItem>>(collection.Items);

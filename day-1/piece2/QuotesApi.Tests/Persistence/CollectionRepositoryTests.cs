@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using QuotesApi.Data;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
+using QuotesApi.Tests.Fakes;
 
 namespace QuotesApi.Tests.Persistence;
 
@@ -10,6 +11,7 @@ public sealed class CollectionRepositoryTests : IDisposable
 {
     private readonly SqliteTestDatabase _database = new();
     private readonly CancellationToken _ct = CancellationToken.None;
+    private readonly FakeClock _clock = new(new DateTimeOffset(2001, 2, 3, 4, 5, 6, TimeSpan.Zero));
 
     public void Dispose() => _database.Dispose();
 
@@ -22,7 +24,7 @@ public sealed class CollectionRepositoryTests : IDisposable
         var collection = new Collection("Favourites", "owner-1");
         foreach (var quoteId in quoteIds)
         {
-            collection.AddItem(quoteId);
+            collection.AddItem(quoteId, _clock);
         }
 
         await Repository(context).AddAsync(collection, _ct);
@@ -54,7 +56,7 @@ public sealed class CollectionRepositoryTests : IDisposable
         {
             var repository = Repository(context);
             var collection = (await repository.GetByIdAsync(id, _ct))!;
-            collection.AddItem(2);
+            collection.AddItem(2, _clock);
             addedAt = collection.Items.Single(i => i.QuoteId == 2).AddedAt;
             await repository.UpdateAsync(collection, _ct);
         }
@@ -94,8 +96,8 @@ public sealed class CollectionRepositoryTests : IDisposable
         var collection = (await Repository(context).GetByIdAsync(id, _ct))!;
 
         Assert.Equal(Collection.MaxItems, collection.Items.Count);
-        Assert.Throws<DomainException>(() => collection.AddItem(5));
-        Assert.Throws<DomainException>(() => collection.AddItem(999));
+        Assert.Throws<DomainException>(() => collection.AddItem(5, _clock));
+        Assert.Throws<DomainException>(() => collection.AddItem(999, _clock));
     }
 
     [Fact]

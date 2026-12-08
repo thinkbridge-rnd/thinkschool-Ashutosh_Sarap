@@ -1,3 +1,5 @@
+using QuotesApi.Interfaces;
+
 namespace QuotesApi.Models;
 
 //Aggregate root: a named, owner-scoped list of quote references
@@ -33,7 +35,8 @@ public class Collection
 
     public IReadOnlyCollection<CollectionItem> Items => _items.AsReadOnly();
 
-    public void AddItem(int quoteId)
+    //The clock is passed in rather than read from DateTime.UtcNow so time is controllable in tests
+    public void AddItem(int quoteId, IClock clock)
     {
         if (quoteId <= 0)
         {
@@ -52,7 +55,7 @@ public class Collection
                 $"A collection cannot contain more than {MaxItems} items.");
         }
 
-        _items.Add(new CollectionItem(quoteId));
+        _items.Add(new CollectionItem(quoteId, clock.UtcNow.UtcDateTime));
     }
 
     public void RemoveItem(int quoteId)

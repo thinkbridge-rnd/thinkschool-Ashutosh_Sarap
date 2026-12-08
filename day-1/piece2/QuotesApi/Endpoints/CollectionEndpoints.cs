@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using QuotesApi.Interfaces;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
 
 namespace QuotesApi.Endpoints;
 
-//Thin endpoints: load the aggregate, call a method on it, save through the repository.
+
 //Invariant violations surface as DomainException and are mapped by DomainExceptionHandler.
 public static class CollectionEndpoints
 {
@@ -51,6 +52,7 @@ public static class CollectionEndpoints
         AddCollectionItemRequest request,
         ICollectionRepository collectionRepository,
         IQuoteRepository quoteRepository,
+        IClock clock,
         CancellationToken cancellationToken)
     {
         var collection = await collectionRepository.GetByIdAsync(id, cancellationToken);
@@ -66,7 +68,7 @@ public static class CollectionEndpoints
             return TypedResults.NotFound($"Quote {request.QuoteId} was not found.");
         }
 
-        collection.AddItem(request.QuoteId);
+        collection.AddItem(request.QuoteId, clock);
         await collectionRepository.UpdateAsync(collection, cancellationToken);
 
         return TypedResults.Ok(ToResponse(collection));

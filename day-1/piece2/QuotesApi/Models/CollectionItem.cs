@@ -6,10 +6,10 @@ public sealed record CollectionItem
     {
     }
 
-    internal CollectionItem(int quoteId)
+    internal CollectionItem(int quoteId, DateTime addedAt)
     {
         QuoteId = quoteId;
-        AddedAt = DateTime.UtcNow;
+        AddedAt = addedAt;
     }
 
     public int QuoteId { get; private init; }
