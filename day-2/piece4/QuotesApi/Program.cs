@@ -18,6 +18,7 @@ builder.Services.AddValidation();
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddTransient<IIdGenerator, GuidIdGenerator>();
 builder.Services.AddSingleton<JwtTokenGenerator>();
+builder.Services.AddScoped<RefreshTokenService>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

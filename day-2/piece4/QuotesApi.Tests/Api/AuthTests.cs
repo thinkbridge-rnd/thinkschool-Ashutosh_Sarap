@@ -111,6 +111,47 @@ public sealed class AuthTests : IClassFixture<QuotesApiFactory>
         Assert.False(string.IsNullOrEmpty(root.GetProperty("access_token").GetString()));
         Assert.False(string.IsNullOrEmpty(root.GetProperty("refresh_token").GetString()));
         Assert.Equal(900, root.GetProperty("expires_in").GetInt32());
+        Assert.Equal(604800, root.GetProperty("refresh_token_expires_in").GetInt32());
+    }
+
+    private async Task<LoginResponse> LoginAsync()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/login",
+            new { email = Email, password = Password });
+        return (await response.Content.ReadFromJsonAsync<LoginResponse>())!;
+    }
+
+    private Task<HttpResponseMessage> PostRefreshTokenAsync(string route, string refreshToken) =>
+        _client.PostAsJsonAsync(route, new { refresh_token = refreshToken });
+
+    [Fact]
+    public async Task Refresh_Endpoint_RotatesTokensAndRejectsTheOldOne()
+    {
+        var login = await LoginAsync();
+
+        var refresh = await PostRefreshTokenAsync("/api/auth/refresh", login.RefreshToken);
+
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        var body = (await refresh.Content.ReadFromJsonAsync<LoginResponse>())!;
+        Assert.NotEqual(login.RefreshToken, body.RefreshToken);
+        var create = await _client.SendAsync(CreateQuoteRequest(body.AccessToken));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+
+        var reuse = await PostRefreshTokenAsync("/api/auth/refresh", login.RefreshToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, reuse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_Endpoint_RevokesTheRefreshToken()
+    {
+        var login = await LoginAsync();
+
+        var logout = await PostRefreshTokenAsync("/api/auth/logout", login.RefreshToken);
+        var refresh = await PostRefreshTokenAsync("/api/auth/refresh", login.RefreshToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
     }
 
     [Theory]

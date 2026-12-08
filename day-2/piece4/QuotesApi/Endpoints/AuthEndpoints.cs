@@ -17,6 +17,8 @@ public static class AuthEndpoints
         var authGroup = app.MapGroup("/api/auth");
 
         authGroup.MapPost("/login", LoginAsync);
+        authGroup.MapPost("/refresh", RefreshAsync);
+        authGroup.MapPost("/logout", LogoutAsync);
 
         return app;
     }
@@ -24,7 +26,7 @@ public static class AuthEndpoints
     private static async Task<Results<Ok<LoginResponse>, UnauthorizedHttpResult>> LoginAsync(
         LoginRequest request,
         AppDbContext dbContext,
-        JwtTokenGenerator jwtTokenGenerator,
+        RefreshTokenService refreshTokenService,
         CancellationToken cancellationToken)
     {
         var email = request.Email.Trim();
@@ -42,11 +44,32 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var response = new LoginResponse(
-            jwtTokenGenerator.CreateAccessToken(user),
-            RefreshTokenGenerator.Create(),
-            (int)JwtTokenGenerator.AccessTokenLifetime.TotalSeconds);
-
+        var response = await refreshTokenService.IssueAsync(user, cancellationToken);
         return TypedResults.Ok(response);
+    }
+
+    //Unknown, expired, revoked and reused tokens all get the same 401, so callers learn nothing
+    private static async Task<Results<Ok<LoginResponse>, UnauthorizedHttpResult>> RefreshAsync(
+        RefreshTokenRequest request,
+        RefreshTokenService refreshTokenService,
+        CancellationToken cancellationToken)
+    {
+        var response = await refreshTokenService.RefreshAsync(
+            request.RefreshToken,
+            cancellationToken);
+
+        return response is null
+            ? TypedResults.Unauthorized()
+            : TypedResults.Ok(response);
+    }
+
+    //Always 204, even for an unknown token, so logout cannot be used to probe for valid tokens
+    private static async Task<NoContent> LogoutAsync(
+        RefreshTokenRequest request,
+        RefreshTokenService refreshTokenService,
+        CancellationToken cancellationToken)
+    {
+        await refreshTokenService.LogoutAsync(request.RefreshToken, cancellationToken);
+        return TypedResults.NoContent();
     }
 }

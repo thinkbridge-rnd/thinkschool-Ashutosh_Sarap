@@ -13,8 +13,17 @@ public sealed record LoginRequest
     public string Password { get; init; } = string.Empty;
 }
 
-//Tokens returned after a successful login; ExpiresIn is the access token lifetime in seconds
+//Request body for refreshing tokens or logging out
+public sealed record RefreshTokenRequest
+{
+    [Required(ErrorMessage = "Refresh token is required.")]
+    [JsonPropertyName("refresh_token")]
+    public string RefreshToken { get; init; } = string.Empty;
+}
+
+//Tokens returned after a successful login or refresh; lifetimes are in seconds
 public sealed record LoginResponse(
     [property: JsonPropertyName("access_token")] string AccessToken,
     [property: JsonPropertyName("refresh_token")] string RefreshToken,
-    [property: JsonPropertyName("expires_in")] int ExpiresIn);
+    [property: JsonPropertyName("expires_in")] int ExpiresIn,
+    [property: JsonPropertyName("refresh_token_expires_in")] int RefreshTokenExpiresIn);

@@ -16,8 +16,33 @@ public class AppDbContext : DbContext
 
     public DbSet<User> Users { get; set; }
 
+    public DbSet<RefreshToken> RefreshTokens { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<RefreshToken>(token =>
+        {
+            token.HasKey(t => t.Id);
+
+            //Hex SHA-256 is always 64 characters
+            token.Property(t => t.Token)
+                .IsRequired()
+                .HasMaxLength(64);
+            token.HasIndex(t => t.Token).IsUnique();
+
+            token.Property(t => t.ReplacedByToken).HasMaxLength(64);
+            token.HasIndex(t => t.FamilyId);
+
+            //UPDATE ... WHERE RevokedAt IS NULL: if a concurrent request already rotated
+            //the token, the save fails instead of creating a second replacement
+            token.Property(t => t.RevokedAt).IsConcurrencyToken();
+
+            token.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(t => t.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         //Soft-deleted quotes are hidden from every query
         modelBuilder.Entity<Quote>().HasQueryFilter(q => !q.IsDeleted);
 
