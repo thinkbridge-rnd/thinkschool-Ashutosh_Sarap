@@ -1,6 +1,8 @@
 using System.Data.Common;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -10,9 +12,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using QuotesApi.Auth;
 using QuotesApi.Data;
 using QuotesApi.Models;
+using QuotesApi.Tests.Fakes;
 
 namespace QuotesApi.Tests.Api;
 
@@ -28,6 +33,11 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     {
         _connection.Open();
 
+        //A fresh random key per test run, so tests never depend on the developer's user secrets
+        builder.UseSetting(
+            "Jwt:Key",
+            Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
@@ -35,6 +45,17 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
             services.AddDbContext<AppDbContext>(options =>
                 options.UseSqlite(_connection).AddInterceptors(_writeInterceptor));
         });
+    }
+
+    //Signs a token with the app's key; pass a past time to get an already-expired token
+    public string CreateAccessToken(DateTimeOffset? issuedAt = null)
+    {
+        var generator = new JwtTokenGenerator(
+            Services.GetRequiredService<IConfiguration>(),
+            new FakeClock(issuedAt ?? DateTimeOffset.UtcNow));
+
+        return generator.CreateAccessToken(
+            new User { Id = 1, Email = "test@example.com", PasswordHash = "unused" });
     }
 
     protected override void Dispose(bool disposing)
@@ -107,6 +128,9 @@ public sealed class CollectionEndpointsTests : IClassFixture<QuotesApiFactory>
     {
         _factory = factory;
         _client = factory.CreateClient();
+        //Creating and deleting quotes now requires a signed-in user
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", factory.CreateAccessToken());
     }
 
     private async Task<CollectionResponse> CreateCollectionAsync(string name = "Favourites")

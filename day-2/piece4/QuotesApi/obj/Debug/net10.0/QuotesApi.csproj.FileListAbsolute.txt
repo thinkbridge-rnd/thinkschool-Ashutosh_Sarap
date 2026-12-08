@@ -566,3 +566,13 @@ C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\obj\Debug\net10.0\
 C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\obj\Debug\net10.0\QuotesApi.csproj.Up2Date
 C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\obj\Debug\net10.0\QuotesApi.genruntimeconfig.cache
 C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\obj\Debug\net10.0\ref\QuotesApi.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\BCrypt-Net-Next.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\Microsoft.AspNetCore.Authentication.JwtBearer.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\Microsoft.Bcl.Cryptography.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\Microsoft.IdentityModel.Abstractions.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\Microsoft.IdentityModel.JsonWebTokens.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\Microsoft.IdentityModel.Logging.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\Microsoft.IdentityModel.Tokens.dll
+C:\Users\user\source\repos\thinkschool\day-2\piece4\QuotesApi\bin\Debug\net10.0\System.IdentityModel.Tokens.Jwt.dll

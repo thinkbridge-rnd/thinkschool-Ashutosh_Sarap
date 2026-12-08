@@ -13,9 +13,9 @@ public static class QuoteEndpoints
         var quoteGroup = app.MapGroup("/api/quotes");
 
         quoteGroup.MapGet("", GetQuotesAsync);
-        quoteGroup.MapPost("", CreateAsync);
+        quoteGroup.MapPost("", CreateAsync).RequireAuthorization();
         quoteGroup.MapGet("/{id:int}", GetByIdAsync);
-        quoteGroup.MapDelete("/{id:int}", DeleteAsync);
+        quoteGroup.MapDelete("/{id:int}", DeleteAsync).RequireAuthorization();
 
         return app;
     }
