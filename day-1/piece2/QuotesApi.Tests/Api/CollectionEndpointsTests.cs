@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -18,6 +20,9 @@ namespace QuotesApi.Tests.Api;
 public sealed class QuotesApiFactory : WebApplicationFactory<Program>
 {
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly CollectionWriteCancellationInterceptor _writeInterceptor = new();
+
+    internal CollectionWriteCancellationInterceptor WriteInterceptor => _writeInterceptor;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -27,7 +32,8 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
-            services.AddDbContext<AppDbContext>(options => options.UseSqlite(_connection));
+            services.AddDbContext<AppDbContext>(options =>
+                options.UseSqlite(_connection).AddInterceptors(_writeInterceptor));
         });
     }
 
@@ -38,12 +44,68 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     }
 }
 
+internal sealed class CollectionWriteCancellationInterceptor : DbCommandInterceptor
+{
+    private static readonly TaskCompletionSource<bool> NeverReleased = new(
+        TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private readonly TaskCompletionSource<CancellationToken> _writeStarted = new(
+        TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _pauseNextWrite;
+    private int _writeCancellationObserved;
+
+    public Task<CancellationToken> WriteStarted => _writeStarted.Task;
+
+    public bool WriteCancellationObserved =>
+        Volatile.Read(ref _writeCancellationObserved) != 0;
+
+    public void PauseNextWrite() => Interlocked.Exchange(ref _pauseNextWrite, 1);
+
+    public void StopPausing() => Interlocked.Exchange(ref _pauseNextWrite, 0);
+
+    public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        await PauseWriteUntilCanceledAsync(command, cancellationToken);
+        return result;
+    }
+
+    private async ValueTask PauseWriteUntilCanceledAsync(
+        DbCommand command,
+        CancellationToken cancellationToken)
+    {
+        if (!command.CommandText.Contains(
+                "INSERT INTO \"CollectionItems\"",
+                StringComparison.OrdinalIgnoreCase) ||
+            Interlocked.Exchange(ref _pauseNextWrite, 0) == 0)
+        {
+            return;
+        }
+
+        _writeStarted.TrySetResult(cancellationToken);
+        try
+        {
+            await NeverReleased.Task.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            Volatile.Write(ref _writeCancellationObserved, 1);
+            throw;
+        }
+    }
+}
+
 public sealed class CollectionEndpointsTests : IClassFixture<QuotesApiFactory>
 {
     private readonly HttpClient _client;
+    private readonly QuotesApiFactory _factory;
 
     public CollectionEndpointsTests(QuotesApiFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -152,6 +214,78 @@ public sealed class CollectionEndpointsTests : IClassFixture<QuotesApiFactory>
             new { quoteId });
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AddItem_WhenRequestIsCanceledDuringDatabaseWrite_DoesNotPersistItem()
+    {
+        var collection = await CreateCollectionAsync();
+        var quoteId = await CreateQuoteAsync();
+        var writeInterceptor = _factory.WriteInterceptor;
+        writeInterceptor.PauseNextWrite();
+        using var cancellation = new CancellationTokenSource();
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"/api/collections/{collection.Id}/items")
+        {
+            Content = JsonContent.Create(new { quoteId })
+        };
+
+        Task<HttpResponseMessage>? requestTask = null;
+        HttpResponseMessage? response = null;
+
+        try
+        {
+            requestTask = _client.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellation.Token);
+
+            var databaseToken = await writeInterceptor.WriteStarted.WaitAsync(
+                TimeSpan.FromSeconds(10));
+
+            cancellation.Cancel();
+
+            Assert.True(databaseToken.CanBeCanceled);
+            Assert.True(databaseToken.IsCancellationRequested);
+
+            var requestException = await Record.ExceptionAsync(async () =>
+                response = await requestTask.WaitAsync(TimeSpan.FromSeconds(10)));
+
+            Assert.True(
+                requestException is null or OperationCanceledException or HttpRequestException or IOException,
+                $"Unexpected request failure: {requestException}");
+            Assert.True(writeInterceptor.WriteCancellationObserved);
+            Assert.True(response is null || !response.IsSuccessStatusCode);
+
+            var afterCancellation = await _client.GetFromJsonAsync<CollectionResponse>(
+                $"/api/collections/{collection.Id}");
+            Assert.Empty(afterCancellation!.Items);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            writeInterceptor.StopPausing();
+
+            if (requestTask is not null)
+            {
+                try
+                {
+                    response ??= await requestTask;
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (HttpRequestException)
+                {
+                }
+                catch (IOException)
+                {
+                }
+            }
+
+            response?.Dispose();
+        }
     }
 
     [Fact]
