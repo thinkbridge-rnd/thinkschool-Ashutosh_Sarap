@@ -1,0 +1,45 @@
+@baseUrl = http://localhost:5013
+
+### Get a page of quotes
+GET {{baseUrl}}/api/quotes?page=1&size=20
+
+### Create a quote
+POST {{baseUrl}}/api/quotes
+Content-Type: application/json
+
+{
+  "author": "PK sam",
+  "text": "Great things are done by a series of small things brought together."
+}
+
+### Get a quote by ID
+GET {{baseUrl}}/api/quotes/2
+
+### Delete a quote by ID
+DELETE {{baseUrl}}/api/quotes/8
+
+### Missing quote
+GET {{baseUrl}}/api/quotes/999999
+
+### Create a collection
+POST {{baseUrl}}/api/collections
+Content-Type: application/json
+
+{
+  "name": "Morning reads",
+  "ownerId": "owner-1"
+}
+
+### Get a collection by ID
+GET {{baseUrl}}/api/collections/1
+
+### Add a quote to a collection
+POST {{baseUrl}}/api/collections/1/items
+Content-Type: application/json
+
+{
+  "quoteId": 4
+}
+
+### Remove a quote from a collection
+DELETE {{baseUrl}}/api/collections/1/items/2

@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\hello-cs\\hello-cs.csproj": {}
+    "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\piece1\\hello-cs\\hello-cs.csproj": {}
   },
   "projects": {
-    "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\hello-cs\\hello-cs.csproj": {
+    "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\piece1\\hello-cs\\hello-cs.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\hello-cs\\hello-cs.csproj",
+        "projectUniqueName": "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\piece1\\hello-cs\\hello-cs.csproj",
         "projectName": "hello-cs",
-        "projectPath": "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\hello-cs\\hello-cs.csproj",
+        "projectPath": "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\piece1\\hello-cs\\hello-cs.csproj",
         "packagesPath": "C:\\Users\\user\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\hello-cs\\obj\\",
+        "outputPath": "C:\\Users\\user\\source\\repos\\thinkschool\\day-1\\piece1\\hello-cs\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
