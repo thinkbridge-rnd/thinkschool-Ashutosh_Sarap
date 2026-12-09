@@ -1,6 +1,7 @@
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -120,7 +121,24 @@ builder.Services.AddAuthorization(options =>
         policy.RequireAuthenticatedUser();
         policy.RequireClaim("scp", "access_as_user");
     });
+
+    //Claim-based policy: the token must carry scope=quotes.write
+    options.AddPolicy("can-edit-quotes", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("scope", "quotes.write");
+    });
+
+    //Custom requirement: only the quote's owner may delete it
+    options.AddPolicy("can-delete-own-quote", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.AddRequirements(new QuoteOwnerRequirement());
+    });
 });
+
+//Scoped because the handler uses IQuoteRepository, which depends on the scoped DbContext
+builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerHandler>();
 
 var app = builder.Build();
 

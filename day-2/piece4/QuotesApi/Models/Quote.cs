@@ -11,10 +11,11 @@ public class Quote
     {
     }
 
-    private Quote(string author, string content)
+    private Quote(string author, string content, string ownerId)
     {
         Author = author;
         Content = content;
+        OwnerId = ownerId;
     }
 
     public int Id { get; private set; }
@@ -26,11 +27,22 @@ public class Quote
 
     public bool IsDeleted { get; private set; }
 
+    //Id of the user who created the quote; used to decide who may delete it
+    public string OwnerId { get; private set; } = string.Empty;
+
     //Throws DomainException when an invariant is violated
-    public static Quote Create(string? author, string? text) =>
-        new(
+    public static Quote Create(string? author, string? text, string ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId))
+        {
+            throw new DomainException("OwnerId is required.");
+        }
+
+        return new(
             Validate(author, nameof(Author), AuthorMaxLength),
-            Validate(text, "Text", TextMaxLength));
+            Validate(text, "Text", TextMaxLength),
+            ownerId);
+    }
 
     public void Delete() => IsDeleted = true;
 

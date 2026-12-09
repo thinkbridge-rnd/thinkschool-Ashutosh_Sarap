@@ -1,9 +1,15 @@
 @baseUrl = http://localhost:5013
+@userAEmail = usera@example.com
+@userAPassword = ChangeMe123!
+@userBEmail = userb@example.com
+@userBPassword = ChangeMe123!
+@tokenWithoutWriteScope = PASTE_LOCALLY_SIGNED_NO_SCOPE_JWT_HERE
+@invalidToken = not-a-valid-jwt
 
 ### Get a page of quotes
 GET {{baseUrl}}/api/quotes?page=1&size=20
 
-### Create a quote
+### Create a quote without a token (returns 401; see Scenario A1 for an authorized create)
 POST {{baseUrl}}/api/quotes
 Content-Type: application/json
 
@@ -15,7 +21,7 @@ Content-Type: application/json
 ### Get a quote by ID
 GET {{baseUrl}}/api/quotes/2
 
-### Delete a quote by ID
+### Delete a quote by ID without a token (returns 401; see Scenario B for ownership tests)
 DELETE {{baseUrl}}/api/quotes/8
 
 ### Missing quote
@@ -43,3 +49,98 @@ Content-Type: application/json
 
 ### Remove a quote from a collection
 DELETE {{baseUrl}}/api/collections/1/items/2
+
+
+### Sign in as User A (save this response before running requests that use it)
+# @name loginUserA
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "usera@example.com",
+  "password": "ChangeMe123!"
+}
+
+### Sign in as User B
+# @name loginUserB
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{userBEmail}}",
+  "password": "{{userBPassword}}"
+}
+
+### Scenario A1: Create a quote with User A's quotes.write token → 201 Created
+# @name createQuoteWithWriteScope
+POST {{baseUrl}}/api/quotes
+Authorization: Bearer {{loginUserA.response.body.$.access_token}}
+Content-Type: application/json
+
+{
+  "author": "User A",
+  "text": "Created with the quotes.write scope."
+}
+
+### Scenario A2: Create a quote without quotes.write → 403 Forbidden
+# Replace @tokenWithoutWriteScope with a locally signed token that omits the scope claim.
+POST {{baseUrl}}/api/quotes
+Authorization: Bearer {{tokenWithoutWriteScope}}
+Content-Type: application/json
+
+{
+  "author": "No write scope",
+  "text": "This request must be denied."
+}
+
+### Scenario A3: Create a quote without an access token → 401 Unauthorized
+POST {{baseUrl}}/api/quotes
+Content-Type: application/json
+
+{
+  "author": "No token",
+  "text": "This request must not be authenticated."
+}
+
+### Scenario A4: Create a quote with an invalid access token → 401 Unauthorized
+POST {{baseUrl}}/api/quotes
+Authorization: Bearer {{invalidToken}}
+Content-Type: application/json
+
+{
+  "author": "Invalid token",
+  "text": "This request must not be authenticated."
+}
+
+### Scenario B setup: Create a quote User A will delete successfully → 201 Created
+# @name quoteForUserADelete
+POST {{baseUrl}}/api/quotes
+Authorization: Bearer {{loginUserA.response.body.$.access_token}}
+Content-Type: application/json
+
+{
+  "author": "User A",
+  "text": "User A owns this quote and will delete it."
+}
+
+### Scenario B setup: Create a separate User A quote for the cross-user test → 201 Created
+# @name quoteForUserBDeleteAttempt
+POST {{baseUrl}}/api/quotes
+Authorization: Bearer {{loginUserA.response.body.$.access_token}}
+Content-Type: application/json
+
+{
+  "author": "User A",
+  "text": "User B must not be able to delete this quote."
+}
+
+### Scenario B3: Delete User A's quote without an access token → 401 Unauthorized
+DELETE {{baseUrl}}/api/quotes/{{quoteForUserBDeleteAttempt.response.body.$.id}}
+
+### Scenario B1: User A deletes their own quote → 204 No Content
+DELETE {{baseUrl}}/api/quotes/{{quoteForUserADelete.response.body.$.id}}
+Authorization: Bearer {{loginUserA.response.body.$.access_token}}
+
+### Scenario B2: User B attempts to delete User A's other quote → 403 Forbidden
+DELETE {{baseUrl}}/api/quotes/{{quoteForUserBDeleteAttempt.response.body.$.id}}
+Authorization: Bearer {{loginUserB.response.body.$.access_token}}
