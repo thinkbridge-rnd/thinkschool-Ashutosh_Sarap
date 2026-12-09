@@ -27,20 +27,21 @@ DELETE {{baseUrl}}/api/quotes/8
 ### Missing quote
 GET {{baseUrl}}/api/quotes/999999
 
-### Create a collection
+### Create a collection (owner = the signed-in user; run "loginUserA" below first)
 POST {{baseUrl}}/api/collections
+Authorization: Bearer {{loginUserA.response.body.$.access_token}}
 Content-Type: application/json
 
 {
-  "name": "Morning reads",
-  "ownerId": "owner-1"
+  "name": "Morning reads"
 }
 
 ### Get a collection by ID
 GET {{baseUrl}}/api/collections/1
 
-### Add a quote to a collection
+### Add a quote to a collection (only the collection's owner → otherwise 403)
 POST {{baseUrl}}/api/collections/1/items
+Authorization: Bearer {{loginUserA.response.body.$.access_token}}
 Content-Type: application/json
 
 {
@@ -49,6 +50,7 @@ Content-Type: application/json
 
 ### Remove a quote from a collection
 DELETE {{baseUrl}}/api/collections/1/items/2
+Authorization: Bearer {{loginUserA.response.body.$.access_token}}
 
 
 ### Sign in as User A (save this response before running requests that use it)

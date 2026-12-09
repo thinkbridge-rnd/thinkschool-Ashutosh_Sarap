@@ -17,15 +17,17 @@ var builder = WebApplication.CreateBuilder(args);
 string secretKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT key is missing");
 
+string internalIssuer = builder.Configuration["Jwt:Issuer"]
+    ?? throw new InvalidOperationException("JWT issuer is missing");
+
+string internalAudience = builder.Configuration["Jwt:Audience"]
+    ?? throw new InvalidOperationException("JWT audience is missing");
+
 string authority = builder.Configuration["AzureAd:Authority"]
     ?? throw new InvalidOperationException("AzureAd Authority is missing");
 
 string audience = builder.Configuration["AzureAd:Audience"]
     ?? throw new InvalidOperationException("AzureAd Audience is missing");
-
-const string InternalJwtScheme = "InternalJwt";
-const string EntraJwtScheme = "EntraJwt";
-const string SmartJwtScheme = "SmartJwt";
 
 // Services
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -40,10 +42,12 @@ builder.Services.AddScoped<RefreshTokenService>();
 builder.Services
     .AddAuthentication(options =>
     {
-        options.DefaultAuthenticateScheme = SmartJwtScheme;
-        options.DefaultChallengeScheme = SmartJwtScheme;
+        options.DefaultAuthenticateScheme = AuthSchemes.Smart;
+        options.DefaultChallengeScheme = AuthSchemes.Smart;
     })
-    .AddPolicyScheme(SmartJwtScheme, SmartJwtScheme, options =>
+    //Only picks which validator runs, using the token's (not yet trusted) issuer.
+    //Both targets fully validate the token, so a forged issuer just fails validation there.
+    .AddPolicyScheme(AuthSchemes.Smart, AuthSchemes.Smart, options =>
     {
         options.ForwardDefaultSelector = context =>
         {
@@ -53,7 +57,7 @@ builder.Services
             if (authorization?.StartsWith(
                 "Bearer ", StringComparison.OrdinalIgnoreCase) != true)
             {
-                return InternalJwtScheme;
+                return AuthSchemes.Internal;
             }
 
             var token = authorization["Bearer ".Length..].Trim();
@@ -63,19 +67,19 @@ builder.Services
                 var jwt = new JwtSecurityTokenHandler()
                     .ReadJwtToken(token);
 
-                return jwt.Issuer.StartsWith(
+                return jwt.Issuer?.StartsWith(
                     "https://login.microsoftonline.com/",
-                    StringComparison.OrdinalIgnoreCase)
-                    ? EntraJwtScheme
-                    : InternalJwtScheme;
+                    StringComparison.OrdinalIgnoreCase) == true
+                    ? AuthSchemes.Entra
+                    : AuthSchemes.Internal;
             }
             catch
             {
-                return InternalJwtScheme;
+                return AuthSchemes.Internal;
             }
         };
     })
-    .AddJwtBearer(InternalJwtScheme, options =>
+    .AddJwtBearer(AuthSchemes.Internal, options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
         {
@@ -86,12 +90,17 @@ builder.Services
             ValidateLifetime = true,
             RequireExpirationTime = true,
             ClockSkew = TimeSpan.Zero,
-            ValidateIssuer = false,
-            ValidateAudience = false
+            ValidateIssuer = true,
+            ValidIssuer = internalIssuer,
+            ValidateAudience = true,
+            ValidAudience = internalAudience,
+            //Lets authorization tell which scheme produced an identity (see ScopeAuthorization)
+            AuthenticationType = AuthSchemes.Internal
         };
     })
-    .AddJwtBearer(EntraJwtScheme, options =>
+    .AddJwtBearer(AuthSchemes.Entra, options =>
     {
+        //Issuer and signing keys come from the tenant's OpenID Connect metadata
         options.Authority = authority;
         options.Audience = audience;
 
@@ -102,7 +111,27 @@ builder.Services
         {
             ValidateIssuer = true,
             ValidateAudience = true,
-            ValidateLifetime = true
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            ValidateIssuerSigningKey = true,
+            RequireSignedTokens = true,
+            ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+            AuthenticationType = AuthSchemes.Entra
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            //The SPA and this API share an app registration, so an ID token issued to the SPA
+            //has this API as its audience too. Only access tokens carry "scp" or "roles".
+            OnTokenValidated = context =>
+            {
+                if (context.Principal?.HasClaim(c => c.Type is "scp" or "roles") != true)
+                {
+                    context.Fail("Token is not an access token (no scp or roles claim).");
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -111,34 +140,44 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("InternalUser", policy =>
     {
-        policy.AddAuthenticationSchemes(InternalJwtScheme);
+        policy.AddAuthenticationSchemes(AuthSchemes.Internal);
         policy.RequireAuthenticatedUser();
     });
 
     options.AddPolicy("EntraUser", policy =>
     {
-        policy.AddAuthenticationSchemes(EntraJwtScheme);
+        policy.AddAuthenticationSchemes(AuthSchemes.Entra);
         policy.RequireAuthenticatedUser();
-        policy.RequireClaim("scp", "access_as_user");
+        policy.RequireScope("access_as_user");
     });
 
-    //Claim-based policy: the token must carry scope=quotes.write
+    //Write permission: "scope" in our own tokens, "scp" in Entra tokens (see ScopeAuthorization)
     options.AddPolicy("can-edit-quotes", policy =>
     {
         policy.RequireAuthenticatedUser();
-        policy.RequireClaim("scope", "quotes.write");
+        policy.RequireScope(ScopeAuthorization.QuotesWrite);
     });
 
-    //Custom requirement: only the quote's owner may delete it
+    //Write permission, and the caller must own the quote
     options.AddPolicy("can-delete-own-quote", policy =>
     {
         policy.RequireAuthenticatedUser();
+        policy.RequireScope(ScopeAuthorization.QuotesWrite);
         policy.AddRequirements(new QuoteOwnerRequirement());
+    });
+
+    //Write permission, and the caller must own the collection
+    options.AddPolicy("can-edit-own-collection", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireScope(ScopeAuthorization.QuotesWrite);
+        policy.AddRequirements(new CollectionOwnerRequirement());
     });
 });
 
-//Scoped because the handler uses IQuoteRepository, which depends on the scoped DbContext
+//Scoped because the handlers use repositories, which depend on the scoped DbContext
 builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerHandler>();
+builder.Services.AddScoped<IAuthorizationHandler, CollectionOwnerHandler>();
 
 var app = builder.Build();
 

@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # The Quotes API lives in a sub-folder of this repository
+    defaults:
+      run:
+        working-directory: day-2/piece4
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore QuotesApi.slnx
+
+      - name: Build
+        run: dotnet build QuotesApi.slnx --configuration Release --no-restore
+
+      # Runs QuotesApi.Tests (integration tests) and Tests.Domain. No secrets are needed:
+      # the tests create their own JWT signing key, Entra test key and SQLite database.
+      # A failing test makes this step, and therefore the workflow, fail.
+      - name: Test
+        run: >
+          dotnet test QuotesApi.slnx
+          --configuration Release
+          --no-build
+          --logger "trx;LogFilePrefix=results"
+          --logger "console;verbosity=normal"
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: day-2/piece4/TestResults

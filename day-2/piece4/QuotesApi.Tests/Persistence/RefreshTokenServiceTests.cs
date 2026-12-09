@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -21,7 +22,9 @@ public sealed class RefreshTokenServiceTests : IDisposable
     private readonly IConfiguration _configuration = new ConfigurationBuilder()
         .AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Jwt:Key"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            ["Jwt:Key"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            ["Jwt:Issuer"] = "quotes-api-test",
+            ["Jwt:Audience"] = "quotes-api-test"
         })
         .Build();
     private readonly User _user;
@@ -241,6 +244,69 @@ public sealed class RefreshTokenServiceTests : IDisposable
         //Presenting the same token twice is reuse, so the family is revoked
         Assert.All(family, token => Assert.NotNull(token.RevokedAt));
         Assert.Single(Warnings);
+    }
+
+    [Fact]
+    public async Task Refresh_ReusedTokenThatHasAlsoExpired_StillRevokesTheFamily()
+    {
+        var r1 = (await LoginAsync()).RefreshToken;
+        var r2 = (await RefreshAsync(r1))!.RefreshToken;
+        _clock.Advance(TimeSpan.FromDays(8));
+
+        Assert.Null(await RefreshAsync(r1));
+
+        //Reuse is checked before expiry, so this is still reported and the family revoked
+        Assert.NotNull((await FindAsync(r2)).RevokedAt);
+        Assert.Contains(Warnings, w => w.Contains("reuse detected"));
+    }
+
+    [Fact]
+    public async Task Refresh_DatabaseFailsDuringRotation_LeavesTheOldTokenUsable()
+    {
+        var r1 = (await LoginAsync()).RefreshToken;
+
+        //The UPDATE of R1 and the INSERT of R2 have run inside the transaction; the commit then fails
+        await using (var failingContext = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite(_database.Connection)
+                .AddInterceptors(new FailingCommitInterceptor())
+                .Options))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => Service(failingContext).RefreshAsync(r1, _ct));
+        }
+
+        //Rolled back: R1 is untouched and no successor was stored
+        var stored = await FindAsync(r1);
+        Assert.Null(stored.RevokedAt);
+        Assert.Null(stored.ReplacedByToken);
+        Assert.Single(await FamilyAsync(stored.FamilyId));
+
+        //So the client can simply retry with the same token
+        Assert.NotNull(await RefreshAsync(r1));
+    }
+
+    [Fact]
+    public async Task Refresh_AfterUserIsDeleted_IsRejected()
+    {
+        var r1 = (await LoginAsync()).RefreshToken;
+        await using (var context = _database.CreateContext())
+        {
+            context.Users.Remove(context.Users.Single(u => u.Id == _user.Id));
+            await context.SaveChangesAsync(_ct);
+        }
+
+        Assert.Null(await RefreshAsync(r1));
+    }
+
+    private sealed class FailingCommitInterceptor : DbTransactionInterceptor
+    {
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Simulated database failure during commit");
     }
 
     private sealed class BeforeFirstSaveInterceptor(Func<Task> beforeSave) : SaveChangesInterceptor

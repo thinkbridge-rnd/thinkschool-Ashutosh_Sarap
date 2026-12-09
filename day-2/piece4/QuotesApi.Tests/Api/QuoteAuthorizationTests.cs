@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
-using System.IdentityModel.Tokens.Jwt;
 using Microsoft.IdentityModel.Tokens;
 using QuotesApi.Models;
 
@@ -68,15 +67,11 @@ public sealed class QuoteAuthorizationTests : IClassFixture<QuotesApiFactory>
     [Fact]
     public async Task CreateQuote_WithTokenSignedByAnotherKey_Returns401()
     {
-        //Has the right claim, but the signature cannot be verified, so authentication fails first
-        var foreignKey = new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32));
-        var handler = new JwtSecurityTokenHandler();
-        var token = handler.WriteToken(handler.CreateToken(new SecurityTokenDescriptor
-        {
-            Claims = new Dictionary<string, object> { ["sub"] = "alice", ["scope"] = "quotes.write" },
-            Expires = DateTime.UtcNow.AddMinutes(5),
-            SigningCredentials = new SigningCredentials(foreignKey, SecurityAlgorithms.HmacSha256)
-        }));
+        //Right issuer, audience and claim, but the signature cannot be verified, so authentication fails first
+        var token = _factory.CreateInternalToken(
+            "alice",
+            new() { ["scope"] = "quotes.write" },
+            key: new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)));
 
         var response = await CreateQuoteAsync(token);
 
@@ -90,9 +85,30 @@ public sealed class QuoteAuthorizationTests : IClassFixture<QuotesApiFactory>
     {
         var quoteId = await CreateQuoteOwnedByAsync("alice");
 
-        var response = await DeleteQuoteAsync(quoteId, _factory.CreateAccessToken("alice", withWriteScope: false));
+        var response = await DeleteQuoteAsync(quoteId, _factory.CreateAccessToken("alice", withWriteScope: true));
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteQuote_ByOwnerWithoutWriteScope_Returns403()
+    {
+        //Owning the quote is not enough: deleting is a write, so the write permission is required too
+        var quoteId = await CreateQuoteOwnedByAsync("alice");
+
+        var response = await DeleteQuoteAsync(quoteId, _factory.CreateAccessToken("alice", withWriteScope: false));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteQuote_Anonymous_Returns401()
+    {
+        var quoteId = await CreateQuoteOwnedByAsync("alice");
+
+        var response = await _client.DeleteAsync($"/api/quotes/{quoteId}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
@@ -105,7 +121,7 @@ public sealed class QuoteAuthorizationTests : IClassFixture<QuotesApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
 
         //The owner can still delete it, proving bob's request did not remove it
-        var ownerDelete = await DeleteQuoteAsync(quoteId, _factory.CreateAccessToken("alice", withWriteScope: false));
+        var ownerDelete = await DeleteQuoteAsync(quoteId, _factory.CreateAccessToken("alice", withWriteScope: true));
         Assert.Equal(HttpStatusCode.NoContent, ownerDelete.StatusCode);
     }
 }

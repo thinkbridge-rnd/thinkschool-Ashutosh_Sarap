@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using QuotesApi.Auth;
 using QuotesApi.Interfaces;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
@@ -13,20 +15,25 @@ public static class CollectionEndpoints
     {
         var collectionGroup = app.MapGroup("/api/collections");
 
-        collectionGroup.MapPost("", CreateAsync);
+        //Collections belong to the quotes API, so creating one needs the same write scope as a quote
+        collectionGroup.MapPost("", CreateAsync).RequireAuthorization("can-edit-quotes");
         collectionGroup.MapGet("/{id:int}", GetByIdAsync);
-        collectionGroup.MapPost("/{id:int}/items", AddItemAsync);
-        collectionGroup.MapDelete("/{id:int}/items/{quoteId:int}", RemoveItemAsync);
+        collectionGroup.MapPost("/{id:int}/items", AddItemAsync)
+            .RequireAuthorization("can-edit-own-collection");
+        collectionGroup.MapDelete("/{id:int}/items/{quoteId:int}", RemoveItemAsync)
+            .RequireAuthorization("can-edit-own-collection");
 
         return app;
     }
 
     private static async Task<Created<CollectionResponse>> CreateAsync(
         CreateCollectionRequest request,
+        ClaimsPrincipal user,
         ICollectionRepository collectionRepository,
         CancellationToken cancellationToken)
     {
-        var collection = new Collection(request.Name, request.OwnerId);
+        //The owner comes from the signed token, never from the request body, so it cannot be spoofed
+        var collection = new Collection(request.Name, user.GetUserId() ?? string.Empty);
 
         await collectionRepository.AddAsync(collection, cancellationToken);
 

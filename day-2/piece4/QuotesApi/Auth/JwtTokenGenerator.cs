@@ -17,6 +17,13 @@ public sealed class JwtTokenGenerator(IConfiguration configuration, IClock clock
         configuration["Jwt:Key"]
             ?? throw new InvalidOperationException("JWT key is missing"));
 
+    //Validated by the InternalJwt scheme, so a token minted for another system with the same key is rejected
+    private readonly string _issuer = configuration["Jwt:Issuer"]
+        ?? throw new InvalidOperationException("JWT issuer is missing");
+
+    private readonly string _audience = configuration["Jwt:Audience"]
+        ?? throw new InvalidOperationException("JWT audience is missing");
+
     //Shared with Program.cs so signing and validation always use the same key bytes
     public static SymmetricSecurityKey CreateSigningKey(string base64Key)
     {
@@ -45,6 +52,8 @@ public sealed class JwtTokenGenerator(IConfiguration configuration, IClock clock
                 //Every signed-in user of this API may create quotes (see the "can-edit-quotes" policy)
                 new Claim("scope", "quotes.write")
             ]),
+            Issuer = _issuer,
+            Audience = _audience,
             IssuedAt = now,
             NotBefore = now,
             Expires = now.Add(AccessTokenLifetime),
