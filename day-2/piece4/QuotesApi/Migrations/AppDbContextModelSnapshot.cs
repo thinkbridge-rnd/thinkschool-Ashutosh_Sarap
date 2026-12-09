@@ -54,6 +54,11 @@ namespace QuotesApi.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.ToTable("Quotes");
@@ -116,6 +121,20 @@ namespace QuotesApi.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Users");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 3,
+                            Email = "usera@example.com",
+                            PasswordHash = "$2a$11$7y0Z1g5J6F8G9H0I1J2K3O4P5Q6R7S8T9U0V1W2X3Y4Z5A6B7C8D9E"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Email = "userb@example.com",
+                            PasswordHash = "$2a$11$2NIwJaYRxUvNyxqTSgIFPOvw8fx4TzGaOD96saRzwqGlst8q3Z0s6"
+                        });
                 });
 
             modelBuilder.Entity("QuotesApi.Models.Collection", b =>

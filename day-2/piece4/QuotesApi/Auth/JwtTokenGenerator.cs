@@ -41,7 +41,9 @@ public sealed class JwtTokenGenerator(IConfiguration configuration, IClock clock
             Subject = new ClaimsIdentity(
             [
                 new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-                new Claim(JwtRegisteredClaimNames.Email, user.Email)
+                new Claim(JwtRegisteredClaimNames.Email, user.Email),
+                //Every signed-in user of this API may create quotes (see the "can-edit-quotes" policy)
+                new Claim("scope", "quotes.write")
             ]),
             IssuedAt = now,
             NotBefore = now,

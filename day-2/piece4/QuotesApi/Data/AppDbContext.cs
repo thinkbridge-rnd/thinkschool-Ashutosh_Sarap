@@ -45,6 +45,9 @@ public class AppDbContext : DbContext
 
         //Soft-deleted quotes are hidden from every query
         modelBuilder.Entity<Quote>().HasQueryFilter(q => !q.IsDeleted);
+        modelBuilder.Entity<Quote>().Property(q => q.OwnerId)
+            .IsRequired()
+            .HasMaxLength(100);
 
         modelBuilder.Entity<Collection>(collection =>
         {
@@ -71,5 +74,20 @@ public class AppDbContext : DbContext
             collection.Navigation(c => c.Items)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
         });
+
+        modelBuilder.Entity<User>().HasData(
+            new User
+            {
+                Id = 3,
+                Email = "usera@example.com",
+                PasswordHash = "$2a$11$7y0Z1g5J6F8G9H0I1J2K3O4P5Q6R7S8T9U0V1W2X3Y4Z5A6B7C8D9E"
+            },
+            new User
+            {
+                Id = 4,
+                Email = "userb@example.com",
+                PasswordHash = "$2a$11$2NIwJaYRxUvNyxqTSgIFPOvw8fx4TzGaOD96saRzwqGlst8q3Z0s6"
+            }
+        );
     }
 }

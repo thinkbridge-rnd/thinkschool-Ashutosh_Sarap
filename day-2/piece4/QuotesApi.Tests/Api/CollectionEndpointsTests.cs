@@ -1,4 +1,6 @@
-using System.Data.Common;
+﻿using System.Data.Common;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -14,6 +16,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.Tokens;
 using QuotesApi.Auth;
 using QuotesApi.Data;
 using QuotesApi.Models;
@@ -56,6 +59,27 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
 
         return generator.CreateAccessToken(
             new User { Id = 1, Email = "test@example.com", PasswordHash = "unused" });
+    }
+
+    //Signs a token for any user id, with or without the quotes.write scope
+    public string CreateAccessToken(string userId, bool withWriteScope)
+    {
+        var key = JwtTokenGenerator.CreateSigningKey(
+            Services.GetRequiredService<IConfiguration>()["Jwt:Key"]!);
+
+        List<Claim> claims = [new(JwtRegisteredClaimNames.Sub, userId)];
+        if (withWriteScope)
+        {
+            claims.Add(new Claim("scope", "quotes.write"));
+        }
+
+        var handler = new JwtSecurityTokenHandler();
+        return handler.WriteToken(handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity(claims),
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256)
+        }));
     }
 
     protected override void Dispose(bool disposing)

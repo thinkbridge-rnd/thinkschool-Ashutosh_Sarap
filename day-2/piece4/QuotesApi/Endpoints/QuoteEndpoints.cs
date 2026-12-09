@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using QuotesApi.Auth;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
 
@@ -13,9 +15,9 @@ public static class QuoteEndpoints
         var quoteGroup = app.MapGroup("/api/quotes");
 
         quoteGroup.MapGet("", GetQuotesAsync);
-        quoteGroup.MapPost("", CreateAsync).RequireAuthorization();
+        quoteGroup.MapPost("", CreateAsync).RequireAuthorization("can-edit-quotes");
         quoteGroup.MapGet("/{id:int}", GetByIdAsync).RequireAuthorization("EntraUser");
-        quoteGroup.MapDelete("/{id:int}", DeleteAsync).RequireAuthorization();
+        quoteGroup.MapDelete("/{id:int}", DeleteAsync).RequireAuthorization("can-delete-own-quote");
 
         return app;
     }
@@ -65,11 +67,12 @@ public static class QuoteEndpoints
 
     private static async Task<Created<QuoteResponse>> CreateAsync(
         CreateQuoteRequest request,
+        ClaimsPrincipal user,
         IQuoteRepository quoteRepository,
         CancellationToken cancellationToken)
     {
         //Invariant violations throw DomainException, which DomainExceptionHandler maps to 400
-        var quote = Quote.Create(request.Author, request.Text);
+        var quote = Quote.Create(request.Author, request.Text, user.GetUserId() ?? string.Empty);
 
         var createdQuote = await quoteRepository.CreateAsync(
             quote,
