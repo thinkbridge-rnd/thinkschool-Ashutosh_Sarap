@@ -1,93 +1,15 @@
 ﻿using System.Data.Common;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.IdentityModel.Tokens;
-using QuotesApi.Auth;
 using QuotesApi.Data;
 using QuotesApi.Models;
-using QuotesApi.Tests.Fakes;
 
 namespace QuotesApi.Tests.Api;
-
-//Runs the real app against an isolated in-memory SQLite database
-public sealed class QuotesApiFactory : WebApplicationFactory<Program>
-{
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
-    private readonly CollectionWriteCancellationInterceptor _writeInterceptor = new();
-
-    internal CollectionWriteCancellationInterceptor WriteInterceptor => _writeInterceptor;
-
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
-    {
-        _connection.Open();
-
-        //A fresh random key per test run, so tests never depend on the developer's user secrets
-        builder.UseSetting(
-            "Jwt:Key",
-            Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
-
-        builder.ConfigureTestServices(services =>
-        {
-            services.RemoveAll<DbContextOptions<AppDbContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
-            services.AddDbContext<AppDbContext>(options =>
-                options.UseSqlite(_connection).AddInterceptors(_writeInterceptor));
-        });
-    }
-
-    //Signs a token with the app's key; pass a past time to get an already-expired token
-    public string CreateAccessToken(DateTimeOffset? issuedAt = null)
-    {
-        var generator = new JwtTokenGenerator(
-            Services.GetRequiredService<IConfiguration>(),
-            new FakeClock(issuedAt ?? DateTimeOffset.UtcNow));
-
-        return generator.CreateAccessToken(
-            new User { Id = 1, Email = "test@example.com", PasswordHash = "unused" });
-    }
-
-    //Signs a token for any user id, with or without the quotes.write scope
-    public string CreateAccessToken(string userId, bool withWriteScope)
-    {
-        var key = JwtTokenGenerator.CreateSigningKey(
-            Services.GetRequiredService<IConfiguration>()["Jwt:Key"]!);
-
-        List<Claim> claims = [new(JwtRegisteredClaimNames.Sub, userId)];
-        if (withWriteScope)
-        {
-            claims.Add(new Claim("scope", "quotes.write"));
-        }
-
-        var handler = new JwtSecurityTokenHandler();
-        return handler.WriteToken(handler.CreateToken(new SecurityTokenDescriptor
-        {
-            Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.UtcNow.AddMinutes(5),
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256)
-        }));
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        _connection.Dispose();
-    }
-}
 
 internal sealed class CollectionWriteCancellationInterceptor : DbCommandInterceptor
 {
@@ -161,7 +83,7 @@ public sealed class CollectionEndpointsTests : IClassFixture<QuotesApiFactory>
     {
         var response = await _client.PostAsJsonAsync(
             "/api/collections",
-            new { name, ownerId = "owner-1" });
+            new { name });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<CollectionResponse>())!;
@@ -182,7 +104,7 @@ public sealed class CollectionEndpointsTests : IClassFixture<QuotesApiFactory>
     {
         var response = await _client.PostAsJsonAsync(
             "/api/collections",
-            new { name = "Morning reads", ownerId = "owner-1" });
+            new { name = "Morning reads" });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<CollectionResponse>())!;
@@ -196,7 +118,7 @@ public sealed class CollectionEndpointsTests : IClassFixture<QuotesApiFactory>
     {
         var response = await _client.PostAsJsonAsync(
             "/api/collections",
-            new { name = "ab", ownerId = "owner-1" });
+            new { name = "ab" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
@@ -352,7 +274,12 @@ public sealed class CollectionEndpointsTests : IClassFixture<QuotesApiFactory>
     {
         var quoteId = await CreateQuoteAsync();
 
-        var get = await _client.GetAsync($"/api/quotes/{quoteId}");
+        //GET by id is limited to Entra users (the "EntraUser" policy), so it needs an Entra access token
+        using var getRequest = new HttpRequestMessage(HttpMethod.Get, $"/api/quotes/{quoteId}");
+        getRequest.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            _factory.CreateEntraToken("entra-user", scp: "access_as_user"));
+        var get = await _client.SendAsync(getRequest);
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
 
         var page = await _client.GetAsync("/api/quotes?page=1&size=10");

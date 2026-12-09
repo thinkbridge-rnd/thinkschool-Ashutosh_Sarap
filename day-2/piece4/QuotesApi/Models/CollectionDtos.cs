@@ -3,12 +3,10 @@ using System.ComponentModel.DataAnnotations;
 namespace QuotesApi.Models;
 
 //Request body for creating a collection. Name rules are enforced by the Collection aggregate.
+//There is no OwnerId: the owner is always the signed-in caller, taken from the access token.
 public sealed record CreateCollectionRequest
 {
     public string Name { get; init; } = string.Empty;
-
-    [Required(ErrorMessage = "OwnerId is required."), StringLength(100)]
-    public string OwnerId { get; init; } = string.Empty;
 }
 
 //Request body for adding a quote to a collection
