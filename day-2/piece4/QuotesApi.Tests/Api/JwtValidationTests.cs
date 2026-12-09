@@ -13,6 +13,7 @@ namespace QuotesApi.Tests.Api;
 //signing key and tenant are test-controlled (see QuotesApiFactory).
 //POST /api/quotes is the probe: 201 = authenticated and authorized, 403 = authenticated but
 //missing the permission, 401 = token rejected.
+[Collection(SqlServerCollection.Name)]
 public sealed class JwtValidationTests : IClassFixture<QuotesApiFactory>
 {
     private readonly QuotesApiFactory _factory;

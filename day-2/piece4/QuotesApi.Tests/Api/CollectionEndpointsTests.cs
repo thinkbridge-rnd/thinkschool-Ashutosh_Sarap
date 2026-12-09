@@ -45,7 +45,7 @@ internal sealed class CollectionWriteCancellationInterceptor : DbCommandIntercep
         CancellationToken cancellationToken)
     {
         if (!command.CommandText.Contains(
-                "INSERT INTO \"CollectionItems\"",
+                "INSERT INTO [CollectionItems]",
                 StringComparison.OrdinalIgnoreCase) ||
             Interlocked.Exchange(ref _pauseNextWrite, 0) == 0)
         {
@@ -65,6 +65,7 @@ internal sealed class CollectionWriteCancellationInterceptor : DbCommandIntercep
     }
 }
 
+[Collection(SqlServerCollection.Name)]
 public sealed class CollectionEndpointsTests : IClassFixture<QuotesApiFactory>
 {
     private readonly HttpClient _client;

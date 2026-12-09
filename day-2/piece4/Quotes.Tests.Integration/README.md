@@ -10,7 +10,7 @@ An integration test here sends a real HTTP request, such as `POST /api/quotes` w
 
 ```
 HttpClient → routing → authentication (SmartJwt → InternalJwt / EntraJwt) → authorization policies
-           → endpoint → repository → EF Core → SQLite (with the real migrations)
+           → endpoint → repository → EF Core → SQL Server 2022 (with the real migrations)
 ```
 
 If any of those pieces is wired wrongly, for example a missing `RequireAuthorization` or a broken migration, an integration test catches it. A unit test can't.
@@ -23,7 +23,7 @@ The factory changes only three things, all inside `ConfigureWebHost` / `Configur
 
 | Replaced | With | Why |
 |---|---|---|
-| The app's SQLite file database (`quotes.db`) | An in-memory SQLite database | So no test touches your real data |
+| The app's SQL Server connection string (LocalDB) | A new database on a SQL Server 2022 container started by Testcontainers | Real SQL Server, and no test touches your real data |
 | `IClock` (`SystemClock`) | `Fakes/FakeClock` (fixed at 2026-01-15 09:30 UTC) | Predictable timestamps |
 | JWT settings from appsettings and user secrets | Test-only `Jwt:Key` / `Jwt:Issuer` / `Jwt:Audience`, a made-up Entra tenant, and a test RSA key | So tests don't need your secrets or Microsoft |
 
@@ -31,13 +31,13 @@ Everything else is the real app: endpoints, repositories, validation, exception 
 
 **Entra without Microsoft:** normally the `EntraJwt` scheme downloads your tenant's issuer and public keys from `login.microsoftonline.com`. The factory gives it a fixed copy with a test key instead (`OpenIdConnectConfiguration`), and `CreateEntraToken` signs tokens with the matching private key. Signature, issuer, audience, lifetime and `scp` checks are still the app's own.
 
-## 3. Why SQLite in-memory
+## 3. Why a real SQL Server in Docker (Testcontainers)
 
-- **It's the same database engine** as production (SQLite), so SQL behaviour and the EF Core migrations are the real thing. (EF's own "InMemory" provider isn't a real database and can't run migrations.)
-- **It's fast and needs no files or Docker.**
-- **It exists only while its connection is open.** That's why the factory opens one `SqliteConnection` in its constructor and closes it in `Dispose`. When the connection closes, the database is gone.
+- **It's the same engine as the app.** The API uses SQL Server (LocalDB locally), so the tests run its real migrations and real SQL against a real SQL Server 2022. They also see SQL Server's own behaviour: case-insensitive string comparison, `datetime2` precision, locking and transactions.
+- **Testcontainers starts it for you.** `SqlServerContainerFixture` starts one `mcr.microsoft.com/mssql/server:2022-latest` container before the first test. Its connection string, with a random host port and a generated password, comes straight from the container. The fixture stops and removes the container after the last test. Docker must be running.
+- **Migrations still run.** `Program.cs` calls `Database.MigrateAsync()` at startup, and the factory doesn't change that. The test `Startup_AppliesAllMigrations_AndCreatesApplicationTables` checks that the database reports `Microsoft SQL Server 2022`, that it's on the container's host and port, and that every migration is recorded in `__EFMigrationsHistory`. That table is never created by `EnsureCreated()`.
 
-**Migrations still run.** `Program.cs` calls `Database.MigrateAsync()` at startup, and the factory doesn't change that. The test `Startup_AppliesAllMigrations_AndCreatesApplicationTables` proves it: it finds every migration in `__EFMigrationsHistory`, a table that `EnsureCreated()` would never create. When `Program.cs` was temporarily switched to `EnsureCreatedAsync()`, exactly that test failed.
+The full background is in `C:\Users\user\source\repos\thinschool_learned\SQLServer_Testcontainers_Implementation.md`.
 
 ## 4. Why `FakeClock`
 
@@ -54,19 +54,19 @@ With the fake clock those values are always the same, so tests can compare exact
 
 ## 5. How each test gets its own database
 
-Every test method starts with:
+All four test classes are in the `[Collection("SQL Server")]` collection, so they share **one container**. xUnit passes the fixture in through the class constructor. Every test method then starts with:
 
 ```csharp
-using var factory = new QuotesWebApplicationFactory();   // new app + new open in-memory connection
-using var client = factory.CreateClient();               // new HttpClient
+using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString); // new app + new database
+using var client = factory.CreateClient();                                         // new HttpClient
 ```
 
-- Each factory owns its own `SqliteConnection("DataSource=:memory:")`. Every in-memory connection is a separate, empty database.
-- The app migrates that database at startup.
-- The test then seeds what it needs, either through `factory.Services` (a real `AppDbContext`) or through the API.
-- The `using` statements dispose the client, the app and the connection, which deletes the database, even if an assertion fails.
+- Each factory picks its own database name, `QuotesApiTest_<guid>`, on the shared container.
+- The app creates and migrates that database at startup (`MigrateAsync`).
+- The test seeds only what it needs, either through `factory.Services` (a real `AppDbContext`) or through the API.
+- When the `using` statements end, the factory's `Dispose` drops the database (`EnsureDeleted`), even if an assertion failed.
 
-There is no `IClassFixture` and no shared state, so tests don't depend on order and can run in parallel. xUnit runs the four test classes in parallel. For example, the pagination test expects `totalCount = 3`, and that passes no matter which other tests are seeding data at the same time.
+So no data is shared between tests and order doesn't matter. Because the classes share one collection, xUnit runs them **one after another** rather than in parallel. For example, the pagination test expects `totalCount = 3`, and that's always true because its database holds only its own three quotes.
 
 ## 6. The 11 tests
 
@@ -74,7 +74,7 @@ There is no `IClassFixture` and no shared state, so tests don't depend on order 
 |---|---|---|---|
 | 1 | `GetQuotes_ValidPagination_ReturnsRequestedPage` | `QuoteEndpointsTests.cs` | 200; `page`/`size`/`totalCount`/`items` shape; correct page contents |
 | 2 | `GetQuotes_InvalidPagination_Returns400ValidationProblem` | `QuoteEndpointsTests.cs` | 400, `application/problem+json`, `errors.page` and `errors.size` with the endpoint's real messages |
-| 3 | **`CreateQuote_WithValidInternalJwt_Returns201AndPersistsQuote`** | `QuoteEndpointsTests.cs` | 201 + `Location` header, and the quote is really in SQLite with the owner taken from the token |
+| 3 | **`CreateQuote_WithValidInternalJwt_Returns201AndPersistsQuote`** | `QuoteEndpointsTests.cs` | 201 + `Location` header, and the quote is really in SQL Server with the owner taken from the token |
 | 4 | **`CreateQuote_WithoutToken_Returns401AndSavesNothing`** | `QuoteEndpointsTests.cs` | 401 + `WWW-Authenticate: Bearer`, and nothing was saved |
 | 5 | `GetQuoteById_WithEntraAccessToken_Returns200` | `QuoteEndpointsTests.cs` | the Entra token is accepted by the `EntraUser` policy; correct body |
 | 6 | `GetQuoteById_UnknownId_Returns404` | `QuoteEndpointsTests.cs` | authenticated, but the quote doesn't exist → 404 |
@@ -82,7 +82,7 @@ There is no `IClassFixture` and no shared state, so tests don't depend on order 
 | 8 | `CollectionLifecycle_CreateGetAddRemove_ReturnsExpectedStatusesAndData` | `CollectionEndpointsTests.cs` | create 201 (owner from token) → get 200 → add item 200 (`AddedAt` = fake clock) → remove 204 → get shows it's empty |
 | 9 | `AddItem_ToAnotherUsersCollection_Returns403AndLeavesCollectionUnchanged` | `CollectionEndpointsTests.cs` | another signed-in user with write permission still gets 403, and nothing changes |
 | 10 | `AuthLifecycle_LoginRefreshLogout_RotatesThenRevokesRefreshToken` | `AuthEndpointsTests.cs` | a user seeded with a real BCrypt hash: login 200 → refresh 200 (new token) → logout 204 → refresh again 401 |
-| 11 | `Startup_AppliesAllMigrations_AndCreatesApplicationTables` | `MigrationTests.cs` | every migration applied, none pending, `__EFMigrationsHistory` rows = migration count, all 6 tables exist |
+| 11 | `Startup_AppliesAllMigrations_AndCreatesApplicationTables` | `MigrationTests.cs` | it really is SQL Server 2022 on the container; every migration applied, none pending, `__EFMigrationsHistory` rows = migration count, all 6 tables exist |
 
 ## 7. The two demonstration tests
 
@@ -91,7 +91,7 @@ Both are in `QuoteEndpointsTests.cs` and are marked `//DEMONSTRATION TEST` in th
 - **Happy path:** `CreateQuote_WithValidInternalJwt_Returns201AndPersistsQuote`
   1. Send `POST /api/quotes` with a valid internal JWT that has the `quotes.write` scope.
   2. Expect **201 Created** and a `Location` header.
-  3. Read the quote back from SQLite with a fresh `AppDbContext` to prove it was saved.
+  3. Read the quote back from SQL Server with a fresh `AppDbContext` to prove it was saved.
 - **Error path:** `CreateQuote_WithoutToken_Returns401AndSavesNothing`
   1. Send the same request with no `Authorization` header.
   2. Expect **401 Unauthorized** with a `WWW-Authenticate: Bearer` challenge.
@@ -99,7 +99,7 @@ Both are in `QuoteEndpointsTests.cs` and are marked `//DEMONSTRATION TEST` in th
 
 ## 8. How to run
 
-From `day-2/piece4`:
+Docker Desktop must be running (`docker info` should print server details). From `day-2/piece4`:
 
 ```powershell
 dotnet test Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
@@ -108,7 +108,29 @@ dotnet test Quotes.Tests.Integration/Quotes.Tests.Integration.csproj --filter "F
 dotnet test QuotesApi.slnx   # every test project in the solution
 ```
 
-If the build fails with "file is locked by QuotesApi", the API is still running from Visual Studio or `dotnet run`. Stop it first.
+- The first run downloads the SQL Server image (about 2 GB) and takes a couple of minutes.
+- After that, starting the container takes roughly 10–20 seconds per run.
+- If the build fails with "file is locked by QuotesApi", the API is still running from Visual Studio or `dotnet run`. Stop it first.
+
+### Optional: a SQL Server you start by hand (`docker-compose.yml`)
+
+`day-2/piece4/docker-compose.yml` starts a SQL Server 2022 on `localhost:1433`. Use it to run the **API** against Docker instead of LocalDB, or to look at data with a SQL client. **The tests don't use it**: they always start their own container through Testcontainers, so you never need it to run tests, locally or in CI.
+
+```powershell
+cd C:\Users\user\source\repos\thinkschool\day-2\piece4
+$env:MSSQL_SA_PASSWORD = "<a strong password>"   # 8+ chars with upper, lower, digit, symbol; not stored in the repo
+docker compose up -d                              # start (about 20 s until it accepts connections)
+
+# run the API against it instead of LocalDB
+cd QuotesApi
+dotnet run --launch-profile http -- "--ConnectionStrings:DefaultConnection=Server=localhost,1433;Database=QuotesApi;User Id=sa;Password=$env:MSSQL_SA_PASSWORD;TrustServerCertificate=True"
+
+cd ..
+docker compose down          # stop; data stays in the "sqlserver-data" volume
+docker compose down -v       # stop and delete the data too
+```
+
+If `MSSQL_SA_PASSWORD` isn't set, `docker compose` refuses to start and tells you so.
 
 ## 9. Reading the results
 

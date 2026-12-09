@@ -7,7 +7,8 @@ using QuotesApi.Models;
 
 namespace Quotes.Tests.Integration;
 
-public class CollectionEndpointsTests
+[Collection(SqlServerCollection.Name)]
+public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
 {
     private static async Task<int> SeedQuoteAsync(QuotesWebApplicationFactory factory)
     {
@@ -29,7 +30,7 @@ public class CollectionEndpointsTests
     [Fact]
     public async Task CollectionLifecycle_CreateGetAddRemove_ReturnsExpectedStatusesAndData()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
         var alice = factory.CreateInternalToken("alice");
         var quoteId = await SeedQuoteAsync(factory);
@@ -66,7 +67,7 @@ public class CollectionEndpointsTests
     [Fact]
     public async Task AddItem_ToAnotherUsersCollection_Returns403AndLeavesCollectionUnchanged()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
         var quoteId = await SeedQuoteAsync(factory);
         var create = await client.SendAsync(Request(

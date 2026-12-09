@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,8 +19,8 @@ using QuotesApi.Interfaces;
 namespace Quotes.Tests.Integration;
 
 //Runs the real QuotesApi (endpoints, repositories, middleware, authentication, authorization,
-//startup migrations) with three test replacements: an in-memory SQLite database, a fixed
-//clock, and test-only JWT settings. Create one per test so every test gets its own database.
+//startup migrations) with three test replacements: a database on the Testcontainers SQL Server,
+//a fixed clock, and test-only JWT settings. Create one per test so every test gets its own database.
 public sealed class QuotesWebApplicationFactory : WebApplicationFactory<Program>
 {
     public const string InternalIssuer = "quotes-api-integration";
@@ -30,15 +30,19 @@ public sealed class QuotesWebApplicationFactory : WebApplicationFactory<Program>
     public const string EntraIssuer = "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0";
     public const string EntraAudience = "22222222-2222-2222-2222-222222222222";
 
-    //An in-memory SQLite database lives only while a connection to it is open,
-    //so the factory keeps this one open until it is disposed
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    //A new, uniquely named database on the shared SQL Server container. It does not exist yet:
+    //Program.cs creates it when it runs Database.MigrateAsync() at startup.
+    private readonly string _connectionString;
 
     //A fixed, random-per-factory key: no dependency on user secrets or appsettings
     private readonly string _internalKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     private readonly RsaSecurityKey _entraSigningKey = new(RSA.Create(2048)) { KeyId = "integration-test-key" };
 
-    public QuotesWebApplicationFactory() => _connection.Open();
+    public QuotesWebApplicationFactory(string sqlServerConnectionString) =>
+        _connectionString = new SqlConnectionStringBuilder(sqlServerConnectionString)
+        {
+            InitialCatalog = $"QuotesApiTest_{Guid.NewGuid():N}"
+        }.ConnectionString;
 
     public FakeClock Clock { get; } = new(new DateTimeOffset(2026, 1, 15, 9, 30, 0, TimeSpan.Zero));
 
@@ -52,11 +56,11 @@ public sealed class QuotesWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            //Replace the app's file-based SQLite registration with this factory's in-memory database.
-            //Program.cs still runs Database.MigrateAsync() against it at startup.
+            //Point the app at this factory's database on the Testcontainers SQL Server instead of the
+            //appsettings connection string. Program.cs still runs Database.MigrateAsync() at startup.
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
-            services.AddDbContext<AppDbContext>(options => options.UseSqlite(_connection));
+            services.AddDbContext<AppDbContext>(options => options.UseSqlServer(_connectionString));
 
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(Clock);
@@ -114,9 +118,12 @@ public sealed class QuotesWebApplicationFactory : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
 
+        //Drop this test's database so the shared container does not fill up
         if (disposing)
         {
-            _connection.Dispose();
+            using var dbContext = new AppDbContext(
+                new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(_connectionString).Options);
+            dbContext.Database.EnsureDeleted();
         }
     }
 }

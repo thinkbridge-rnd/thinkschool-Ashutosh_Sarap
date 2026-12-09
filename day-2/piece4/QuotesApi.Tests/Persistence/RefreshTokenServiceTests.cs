@@ -12,10 +12,11 @@ using QuotesApi.Tests.Fakes;
 
 namespace QuotesApi.Tests.Persistence;
 
-//Runs RefreshTokenService against real SQLite (with the real migrations) and a controllable clock
+//Runs RefreshTokenService against real SQL Server (with the real migrations) and a controllable clock
+[Collection(SqlServerCollection.Name)]
 public sealed class RefreshTokenServiceTests : IDisposable
 {
-    private readonly SqliteTestDatabase _database = new();
+    private readonly SqlServerTestDatabase _database;
     private readonly CancellationToken _ct = CancellationToken.None;
     private readonly FakeClock _clock = new(new DateTimeOffset(2001, 2, 3, 4, 5, 6, TimeSpan.Zero));
     private readonly ListLogger<RefreshTokenService> _logger = new();
@@ -29,8 +30,9 @@ public sealed class RefreshTokenServiceTests : IDisposable
         .Build();
     private readonly User _user;
 
-    public RefreshTokenServiceTests()
+    public RefreshTokenServiceTests(SqlServerContainerFixture sqlServer)
     {
+        _database = new SqlServerTestDatabase(sqlServer.ConnectionString);
         using var context = _database.CreateContext();
         _user = new User { Email = "user@example.com", PasswordHash = "unused" };
         context.Users.Add(_user);
@@ -227,7 +229,7 @@ public sealed class RefreshTokenServiceTests : IDisposable
         var interceptor = new BeforeFirstSaveInterceptor(async () => winner = await RefreshAsync(r1));
         await using var racerContext = new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite(_database.Connection)
+                .UseSqlServer(_database.ConnectionString)
                 .AddInterceptors(interceptor)
                 .Options);
 
@@ -268,7 +270,7 @@ public sealed class RefreshTokenServiceTests : IDisposable
         //The UPDATE of R1 and the INSERT of R2 have run inside the transaction; the commit then fails
         await using (var failingContext = new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite(_database.Connection)
+                .UseSqlServer(_database.ConnectionString)
                 .AddInterceptors(new FailingCommitInterceptor())
                 .Options))
         {

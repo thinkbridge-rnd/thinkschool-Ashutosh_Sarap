@@ -10,7 +10,8 @@ using QuotesApi.Models;
 namespace Quotes.Tests.Integration;
 
 //Each test creates its own factory, so it gets its own app instance and its own empty database
-public class QuoteEndpointsTests
+[Collection(SqlServerCollection.Name)]
+public class QuoteEndpointsTests(SqlServerContainerFixture sqlServer)
 {
     private static async Task<int> SeedQuoteAsync(QuotesWebApplicationFactory factory, string author, string ownerId)
     {
@@ -32,7 +33,7 @@ public class QuoteEndpointsTests
     [Fact]
     public async Task GetQuotes_ValidPagination_ReturnsRequestedPage()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
         await SeedQuoteAsync(factory, "Ada", "owner-1");
         await SeedQuoteAsync(factory, "Grace", "owner-1");
@@ -52,7 +53,7 @@ public class QuoteEndpointsTests
     [Fact]
     public async Task GetQuotes_InvalidPagination_Returns400ValidationProblem()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
 
         var response = await client.GetAsync("/api/quotes?page=0&size=101");
@@ -70,7 +71,7 @@ public class QuoteEndpointsTests
     [Fact]
     public async Task CreateQuote_WithValidInternalJwt_Returns201AndPersistsQuote()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
         var token = factory.CreateInternalToken("alice");
 
@@ -82,7 +83,7 @@ public class QuoteEndpointsTests
         Assert.NotNull(created);
         Assert.Equal($"/api/quotes/{created.Id}", response.Headers.Location?.ToString());
 
-        //Read it back straight from SQLite with a fresh DbContext: it really was saved
+        //Read it back straight from SQL Server with a fresh DbContext: it really was saved
         using var scope = factory.Services.CreateScope();
         var saved = await scope.ServiceProvider.GetRequiredService<AppDbContext>()
             .Quotes.AsNoTracking().SingleAsync(q => q.Id == created.Id);
@@ -95,7 +96,7 @@ public class QuoteEndpointsTests
     [Fact]
     public async Task CreateQuote_WithoutToken_Returns401AndSavesNothing()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
 
         var response = await client.SendAsync(Request(
@@ -111,7 +112,7 @@ public class QuoteEndpointsTests
     [Fact]
     public async Task GetQuoteById_WithEntraAccessToken_Returns200()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
         var id = await SeedQuoteAsync(factory, "Grace Hopper", "owner-1");
 
@@ -126,7 +127,7 @@ public class QuoteEndpointsTests
     [Fact]
     public async Task GetQuoteById_UnknownId_Returns404()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
 
         var response = await client.SendAsync(Request(
@@ -138,7 +139,7 @@ public class QuoteEndpointsTests
     [Fact]
     public async Task DeleteQuote_ByOwner_Returns204AndSoftDeletesQuote()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
         var id = await SeedQuoteAsync(factory, "Ada", ownerId: "alice");
 
