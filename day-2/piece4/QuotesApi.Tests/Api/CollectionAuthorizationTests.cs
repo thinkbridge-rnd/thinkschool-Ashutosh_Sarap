@@ -7,6 +7,7 @@ namespace QuotesApi.Tests.Api;
 
 //Collections are owned by the user who created them. The owner comes from the access token,
 //and only the owner (with the write scope) may change the collection.
+[Collection(SqlServerCollection.Name)]
 public sealed class CollectionAuthorizationTests : IClassFixture<QuotesApiFactory>
 {
     private readonly QuotesApiFactory _factory;

@@ -10,6 +10,7 @@ using QuotesApi.Models;
 
 namespace QuotesApi.Tests.Api;
 
+[Collection(SqlServerCollection.Name)]
 public sealed class AuthTests : IClassFixture<QuotesApiFactory>
 {
     private const string Email = "auth-user@example.com";
@@ -178,7 +179,7 @@ public sealed class AuthTests : IClassFixture<QuotesApiFactory>
     {
         var a = (await LoginAsync()).RefreshToken;
 
-        //Really parallel requests: each one has its own DbContext and SQLite connection
+        //Really parallel requests: each one has its own DbContext and SQL Server connection
         var responses = await Task.WhenAll(
             Enumerable.Range(0, 5).Select(_ => PostRefreshTokenAsync("/api/auth/refresh", a)));
 

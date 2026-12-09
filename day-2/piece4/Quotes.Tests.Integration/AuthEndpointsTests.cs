@@ -7,12 +7,13 @@ using QuotesApi.Models;
 
 namespace Quotes.Tests.Integration;
 
-public class AuthEndpointsTests
+[Collection(SqlServerCollection.Name)]
+public class AuthEndpointsTests(SqlServerContainerFixture sqlServer)
 {
     [Fact]
     public async Task AuthLifecycle_LoginRefreshLogout_RotatesThenRevokesRefreshToken()
     {
-        using var factory = new QuotesWebApplicationFactory();
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
         using var client = factory.CreateClient();
 
         //Seed a user with a real BCrypt hash, exactly as a stored user row looks

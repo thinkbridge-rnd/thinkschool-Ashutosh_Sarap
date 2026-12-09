@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
@@ -18,10 +19,10 @@ using QuotesApi.Tests.Fakes;
 
 namespace QuotesApi.Tests.Api;
 
-//Runs the real app, with its real authentication and authorization pipeline, against a
-//throwaway SQLite file. A file (not ":memory:") lets every request open its own connection,
-//as in production, so concurrent requests really run in parallel on the real provider.
-public sealed class QuotesApiFactory : WebApplicationFactory<Program>
+//Runs the real app, with its real authentication and authorization pipeline, against its own
+//throwaway database on the shared Testcontainers SQL Server. Every request opens its own pooled
+//connection, as in production, so concurrent requests really run in parallel on the real provider.
+public sealed class QuotesApiFactory(SqlServerContainerFixture sqlServer) : WebApplicationFactory<Program>
 {
     public const string InternalIssuer = "quotes-api-test";
     public const string InternalAudience = "quotes-api-test";
@@ -32,8 +33,11 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     public const string EntraIssuer = $"https://login.microsoftonline.com/{EntraTenantId}/v2.0";
     public const string EntraAudience = "22222222-2222-2222-2222-222222222222";
 
-    private readonly string _databasePath =
-        Path.Combine(Path.GetTempPath(), $"quotes-api-tests-{Guid.NewGuid():N}.db");
+    //Created by Program.cs (Database.MigrateAsync) at startup, dropped in Dispose
+    private readonly string _connectionString = new SqlConnectionStringBuilder(sqlServer.ConnectionString)
+    {
+        InitialCatalog = $"QuotesApiTest_{Guid.NewGuid():N}"
+    }.ConnectionString;
     private readonly CollectionWriteCancellationInterceptor _writeInterceptor = new();
 
     public RsaSecurityKey EntraSigningKey { get; } = new(RSA.Create(2048)) { KeyId = "test-entra-key" };
@@ -57,7 +61,7 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options =>
                 options
-                    .UseSqlite($"Data Source={_databasePath};Pooling=False")
+                    .UseSqlServer(_connectionString)
                     .AddInterceptors(_writeInterceptor));
 
             //The only Entra test seam: instead of downloading the tenant's OpenID metadata
@@ -153,7 +157,12 @@ public sealed class QuotesApiFactory : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
 
-        //Pooling=False means no connection is left open, so the file can be deleted
-        File.Delete(_databasePath);
+        //Drop this factory's database so the shared container does not fill up
+        if (disposing)
+        {
+            using var dbContext = new AppDbContext(
+                new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(_connectionString).Options);
+            dbContext.Database.EnsureDeleted();
+        }
     }
 }

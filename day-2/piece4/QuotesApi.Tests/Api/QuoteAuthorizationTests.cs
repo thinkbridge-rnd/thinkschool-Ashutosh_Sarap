@@ -7,6 +7,7 @@ using QuotesApi.Models;
 
 namespace QuotesApi.Tests.Api;
 
+[Collection(SqlServerCollection.Name)]
 public sealed class QuoteAuthorizationTests : IClassFixture<QuotesApiFactory>
 {
     private readonly QuotesApiFactory _factory;

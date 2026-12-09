@@ -7,9 +7,10 @@ using QuotesApi.Tests.Fakes;
 
 namespace QuotesApi.Tests.Persistence;
 
-public sealed class CollectionRepositoryTests : IDisposable
+[Collection(SqlServerCollection.Name)]
+public sealed class CollectionRepositoryTests(SqlServerContainerFixture sqlServer) : IDisposable
 {
-    private readonly SqliteTestDatabase _database = new();
+    private readonly SqlServerTestDatabase _database = new(sqlServer.ConnectionString);
     private readonly CancellationToken _ct = CancellationToken.None;
     private readonly FakeClock _clock = new(new DateTimeOffset(2001, 2, 3, 4, 5, 6, TimeSpan.Zero));
 
@@ -115,9 +116,10 @@ public sealed class CollectionRepositoryTests : IDisposable
         await using var verify = _database.CreateContext();
         Assert.Null(await Repository(verify).GetByIdAsync(id, _ct));
 
-        await using var command = _database.Connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM CollectionItems";
-        Assert.Equal(0L, (long)(await command.ExecuteScalarAsync(_ct))!);
+        var remainingItems = await verify.Database
+            .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM CollectionItems")
+            .SingleAsync(_ct);
+        Assert.Equal(0, remainingItems);
     }
 
     [Fact]
