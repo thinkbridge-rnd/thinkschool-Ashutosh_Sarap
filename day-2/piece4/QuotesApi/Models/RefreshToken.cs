@@ -1,7 +1,6 @@
 namespace QuotesApi.Models;
 
-//Server-side record of one refresh token. Only the SHA-256 hash of the token is stored.
-//All tokens issued from one login share a FamilyId, so a whole chain can be revoked at once.
+
 public class RefreshToken
 {
     //Used by EF Core when materializing from the database
