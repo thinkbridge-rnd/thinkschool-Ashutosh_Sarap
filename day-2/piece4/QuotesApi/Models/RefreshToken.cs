@@ -1,5 +1,17 @@
 namespace QuotesApi.Models;
 
+public enum RefreshTokenStatus
+{
+    //Usable: may be rotated
+    Active,
+
+    //Already rotated and presented again: revoke the whole family
+    Reused,
+
+    //Expired, or revoked by logout or family revocation: reject without alarm
+    Inactive
+}
+
 
 public class RefreshToken
 {
@@ -37,6 +49,13 @@ public class RefreshToken
     public bool IsReplaced => ReplacedByToken is not null;
 
     public bool IsActive(DateTime utcNow) => RevokedAt is null && ExpiresAt > utcNow;
+
+    //Decides what presenting this token means. Reuse is checked before expiry on purpose:
+    //an already-rotated token is a theft signal even if it has also expired.
+    public RefreshTokenStatus GetStatus(DateTime utcNow) =>
+        IsReplaced ? RefreshTokenStatus.Reused
+        : IsActive(utcNow) ? RefreshTokenStatus.Active
+        : RefreshTokenStatus.Inactive;
 
     public void ReplaceWith(string newTokenHash, DateTime utcNow)
     {
