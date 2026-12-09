@@ -47,15 +47,16 @@ public sealed class RefreshTokenService(
             return null;
         }
 
-        //Checked before expiry: an already-rotated token is reuse even if it has also expired
-        if (stored.IsReplaced)
+        var now = UtcNow;
+        var status = stored.GetStatus(now);
+
+        if (status == RefreshTokenStatus.Reused)
         {
             await RevokeFamilyAfterReuseAsync(stored, cancellationToken);
             return null;
         }
 
-        var now = UtcNow;
-        if (!stored.IsActive(now))
+        if (status == RefreshTokenStatus.Inactive)
         {
             logger.LogInformation(
                 "Refresh rejected: token {TokenId} in family {FamilyId} is revoked or expired",
