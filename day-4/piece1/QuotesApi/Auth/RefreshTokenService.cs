@@ -176,6 +176,6 @@ public sealed class RefreshTokenService(
         new(
             jwtTokenGenerator.CreateAccessToken(user),
             rawRefreshToken,
-            (int)JwtTokenGenerator.AccessTokenLifetime.TotalSeconds,
+            (int)jwtTokenGenerator.AccessTokenLifetime.TotalSeconds,
             (int)RefreshTokenGenerator.Lifetime.TotalSeconds);
 }

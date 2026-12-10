@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using QuotesApi.Interfaces;
 using QuotesApi.Models;
@@ -7,22 +8,25 @@ using QuotesApi.Models;
 namespace QuotesApi.Auth;
 
 //Creates short-lived, HS256-signed JWT access tokens
-public sealed class JwtTokenGenerator(IConfiguration configuration, IClock clock)
+public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, IClock clock)
 {
-    public static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(15);
-
     private const int MinKeyBytes = 32;
 
     private readonly SymmetricSecurityKey _signingKey = CreateSigningKey(
-        configuration["Jwt:Key"]
+        options.Value.Key
             ?? throw new InvalidOperationException("JWT key is missing"));
 
     //Validated by the InternalJwt scheme, so a token minted for another system with the same key is rejected
-    private readonly string _issuer = configuration["Jwt:Issuer"]
+    private readonly string _issuer = options.Value.Issuer
         ?? throw new InvalidOperationException("JWT issuer is missing");
 
-    private readonly string _audience = configuration["Jwt:Audience"]
+    private readonly string _audience = options.Value.Audience
         ?? throw new InvalidOperationException("JWT audience is missing");
+
+    //Jwt:AccessTokenLifetime in appsettings.json ("00:15:00" = 15 minutes)
+    public TimeSpan AccessTokenLifetime { get; } = options.Value.AccessTokenLifetime > TimeSpan.Zero
+        ? options.Value.AccessTokenLifetime
+        : throw new InvalidOperationException("JWT access token lifetime must be greater than zero");
 
     //Shared with Program.cs so signing and validation always use the same key bytes
     public static SymmetricSecurityKey CreateSigningKey(string base64Key)
