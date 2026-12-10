@@ -1,0 +1,29 @@
+Summary
+  Generated on: 10-12-2026 - 11:04:15
+  Coverage date: 10-12-2026 - 11:02:19 - 10-12-2026 - 11:03:12
+  Parser: MultiReport (4x Cobertura)
+  Assemblies: 1
+  Classes: 7
+  Files: 7
+  Line coverage: 93%
+  Covered lines: 187
+  Uncovered lines: 14
+  Coverable lines: 201
+  Total lines: 387
+  Branch coverage: 82.6% (43 of 52)
+  Covered branches: 43
+  Total branches: 52
+  Method coverage: 100% (23 of 23)
+  Full method coverage: 82.6% (19 of 23)
+  Covered methods: 23
+  Fully covered methods: 19
+  Total methods: 23
+
+QuotesApi                                      93%
+  QuotesApi.Auth.ClaimsPrincipalExtensions    100%
+  QuotesApi.Auth.CollectionOwnerHandler      89.4%
+  QuotesApi.Auth.JwtTokenGenerator            100%
+  QuotesApi.Auth.QuoteOwnerHandler           70.5%
+  QuotesApi.Auth.RefreshTokenGenerator        100%
+  QuotesApi.Auth.RefreshTokenService         94.2%
+  QuotesApi.Auth.ScopeAuthorization          92.8%
