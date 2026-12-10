@@ -1,8 +1,12 @@
 name: CI
 
 on:
+  # Any push to any branch
   push:
+    branches: ['**']
+  # Pull requests opened or updated against main
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -16,7 +20,7 @@ jobs:
     # The Quotes API lives in a sub-folder of this repository
     defaults:
       run:
-        working-directory: day-2/piece4
+        working-directory: day-4/piece1
 
     steps:
       - name: Check out the repository
@@ -33,6 +37,9 @@ jobs:
       - name: Build
         run: dotnet build QuotesApi.slnx --configuration Release --no-restore
 
+      - name: Clean previous test results
+        run: rm -rf TestResults CoverageReport
+
       # Runs every test project in the solution (unit, domain and both integration projects).
       # No secrets are needed: the tests create their own JWT signing key and Entra test key, and
       # Testcontainers starts a throwaway SQL Server 2022 container through the runner's built-in
@@ -44,11 +51,48 @@ jobs:
           --no-build
           --logger "trx;LogFilePrefix=results"
           --logger "console;verbosity=normal"
+          --collect "XPlat Code Coverage"
           --results-directory TestResults
 
+      # Global .NET tools install to ~/.dotnet/tools; add it to PATH so later steps can run them
+      - name: Install ReportGenerator
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      # Each test project writes its own coverage file; merge them into one CoverageReport/Cobertura.xml
+      - name: Merge coverage reports
+        run: >
+          reportgenerator
+          "-reports:TestResults/**/coverage.cobertura.xml"
+          "-targetdir:CoverageReport"
+          "-reporttypes:Cobertura"
+
+      # Check whether code coverage is at least 70%
+      - name: Check code coverage
+        uses: irongut/CodeCoverageSummary@v1.3.0
+        with:
+          filename: day-4/piece1/CoverageReport/Cobertura.xml
+          fail_below_min: true
+          format: markdown
+          output: both
+          thresholds: '70 80'
+
+      # Upload paths are relative to the repository root, not the working-directory above.
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: day-2/piece4/TestResults
+          path: day-4/piece1/TestResults/**/*.trx
+          if-no-files-found: warn
+
+      - name: Upload code coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage
+          path: |
+            day-4/piece1/CoverageReport/Cobertura.xml
+            day-4/piece1/TestResults/**/coverage.cobertura.xml
+          if-no-files-found: warn

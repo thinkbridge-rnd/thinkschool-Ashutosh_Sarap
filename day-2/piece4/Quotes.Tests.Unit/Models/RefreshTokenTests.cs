@@ -1,5 +1,7 @@
+using System;
 using FluentAssertions;
 using QuotesApi.Models;
+using Xunit;
 
 namespace Quotes.Tests.Unit.Models;
 

@@ -1,0 +1,12 @@
+day-2/piece4/Quotes.Tests.Integration/bin/Debug/net10.0/.msCoverageSourceRootsMapping_Quotes.Tests.Integration
+*.dll
+*.pdb
+*.cache
+
+# Build output
+**/bin/
+**/obj/
+
+# Test and coverage results
+**/TestResults/
+**/CoverageReport/
