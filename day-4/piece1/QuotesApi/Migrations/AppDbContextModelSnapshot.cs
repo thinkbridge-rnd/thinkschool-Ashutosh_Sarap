@@ -140,7 +140,7 @@ namespace QuotesApi.Migrations
                         {
                             Id = 3,
                             Email = "usera@example.com",
-                            PasswordHash = "$2a$11$7y0Z1g5J6F8G9H0I1J2K3O4P5Q6R7S8T9U0V1W2X3Y4Z5A6B7C8D9E"
+                            PasswordHash = "$2a$11$2NIwJaYRxUvNyxqTSgIFPOvw8fx4TzGaOD96saRzwqGlst8q3Z0s6"
                         },
                         new
                         {

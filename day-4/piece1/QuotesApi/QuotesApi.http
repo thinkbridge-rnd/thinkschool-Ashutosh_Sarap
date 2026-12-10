@@ -20,7 +20,8 @@ Content-Type: application/json
 
 ### Get a quote by ID
 GET {{baseUrl}}/api/quotes/2
-
+Authorization: Bearer {{loginUserA.response.body.$.access_token}}
+Content-Type: application/json
 ### Delete a quote by ID without a token (returns 401; see Scenario B for ownership tests)
 DELETE {{baseUrl}}/api/quotes/8
 
@@ -81,7 +82,7 @@ Content-Type: application/json
 
 {
   "author": "User A",
-  "text": "Created with the quotes.write scope."
+  "text": "This is a quote 2"
 }
 
 ### Scenario A2: Create a quote without quotes.write → 403 Forbidden

@@ -11,8 +11,16 @@ using QuotesApi.Endpoints;
 using QuotesApi.Extensions;
 using QuotesApi.InterfaceImplementation;
 using QuotesApi.Interfaces;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+//Sinks (Console) and log levels come from the "Serilog" section of appsettings.json
+builder.Host.UseSerilog((context, configuration) =>
+{
+    configuration.ReadFrom.Configuration(context.Configuration)
+        .Enrich.FromLogContext();
+});
 
 string secretKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT key is missing");
@@ -180,6 +188,15 @@ builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerHandler>();
 builder.Services.AddScoped<IAuthorizationHandler, CollectionOwnerHandler>();
 
 var app = builder.Build();
+
+//Serilog
+app.Use(async (context, next) =>
+{
+    using (Serilog.Context.LogContext.PushProperty("TraceId", context.TraceIdentifier))
+    {
+        await next();
+    }
+});
 
 // Middleware
 app.UseExceptionHandler();
