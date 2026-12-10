@@ -2,7 +2,7 @@ using System.Data.Common;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
 using QuotesApi.Auth;
 using QuotesApi.Data;
@@ -20,14 +20,13 @@ public sealed class RefreshTokenServiceTests : IDisposable
     private readonly CancellationToken _ct = CancellationToken.None;
     private readonly FakeClock _clock = new(new DateTimeOffset(2001, 2, 3, 4, 5, 6, TimeSpan.Zero));
     private readonly ListLogger<RefreshTokenService> _logger = new();
-    private readonly IConfiguration _configuration = new ConfigurationBuilder()
-        .AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Jwt:Key"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-            ["Jwt:Issuer"] = "quotes-api-test",
-            ["Jwt:Audience"] = "quotes-api-test"
-        })
-        .Build();
+    private readonly IOptions<JwtOptions> _jwtOptions = Options.Create(new JwtOptions
+    {
+        Key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        Issuer = "quotes-api-test",
+        Audience = "quotes-api-test",
+        AccessTokenLifetime = TimeSpan.FromMinutes(15)
+    });
     private readonly User _user;
 
     public RefreshTokenServiceTests(SqlServerContainerFixture sqlServer)
@@ -42,7 +41,7 @@ public sealed class RefreshTokenServiceTests : IDisposable
     public void Dispose() => _database.Dispose();
 
     private RefreshTokenService Service(AppDbContext context) =>
-        new(context, new JwtTokenGenerator(_configuration, _clock), _clock, new GuidIdGenerator(), _logger);
+        new(context, new JwtTokenGenerator(_jwtOptions, _clock), _clock, new GuidIdGenerator(), _logger);
 
     //Each call uses a fresh context, like separate HTTP requests do
     private async Task<LoginResponse> LoginAsync()

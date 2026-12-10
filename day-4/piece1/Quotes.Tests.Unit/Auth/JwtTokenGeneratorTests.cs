@@ -1,10 +1,8 @@
 using System;
 using System.Threading.Tasks;
-using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using FluentAssertions;
-using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using NSubstitute;
@@ -32,23 +30,16 @@ public class JwtTokenGeneratorTests
 
     public JwtTokenGeneratorTests() => _clock.UtcNow.Returns(Now);
 
-    private static IConfiguration Configuration(string? missingKey = null)
+    private static JwtOptions Options() => new()
     {
-        var values = new Dictionary<string, string?>
-        {
-            ["Jwt:Key"] = Key,
-            ["Jwt:Issuer"] = Issuer,
-            ["Jwt:Audience"] = Audience
-        };
-        if (missingKey is not null)
-        {
-            values.Remove(missingKey);
-        }
+        Key = Key,
+        Issuer = Issuer,
+        Audience = Audience,
+        AccessTokenLifetime = TimeSpan.FromMinutes(15)
+    };
 
-        return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-    }
-
-    private JwtTokenGenerator Generator() => new(Configuration(), _clock);
+    private JwtTokenGenerator Generator(JwtOptions? options = null) =>
+        new(Microsoft.Extensions.Options.Options.Create(options ?? Options()), _clock);
 
     private static JwtSecurityToken Read(string token) => new JwtSecurityTokenHandler().ReadJwtToken(token);
 
@@ -106,13 +97,34 @@ public class JwtTokenGeneratorTests
         result.IsValid.Should().BeTrue();
     }
 
-    [Theory]
-    [InlineData("Jwt:Key", "JWT key is missing")]
-    [InlineData("Jwt:Issuer", "JWT issuer is missing")]
-    [InlineData("Jwt:Audience", "JWT audience is missing")]
-    public void Constructor_MissingConfigurationValue_ThrowsInvalidOperationException(string missingKey, string message)
+    [Fact]
+    public void CreateAccessToken_ConfiguredLifetime_SetsExpiryFromOptions()
     {
-        var act = () => new JwtTokenGenerator(Configuration(missingKey), _clock);
+        var options = Options();
+        options.AccessTokenLifetime = TimeSpan.FromMinutes(30);
+
+        var token = Read(Generator(options).CreateAccessToken(Ada));
+
+        token.ValidTo.Should().Be(Now.UtcDateTime.AddMinutes(30));
+    }
+
+    [Theory]
+    [InlineData(nameof(JwtOptions.Key), "JWT key is missing")]
+    [InlineData(nameof(JwtOptions.Issuer), "JWT issuer is missing")]
+    [InlineData(nameof(JwtOptions.Audience), "JWT audience is missing")]
+    [InlineData(nameof(JwtOptions.AccessTokenLifetime), "JWT access token lifetime must be greater than zero")]
+    public void Constructor_MissingOptionValue_ThrowsInvalidOperationException(string missing, string message)
+    {
+        var options = Options();
+        switch (missing)
+        {
+            case nameof(JwtOptions.Key): options.Key = null; break;
+            case nameof(JwtOptions.Issuer): options.Issuer = null; break;
+            case nameof(JwtOptions.Audience): options.Audience = null; break;
+            case nameof(JwtOptions.AccessTokenLifetime): options.AccessTokenLifetime = TimeSpan.Zero; break;
+        }
+
+        var act = () => Generator(options);
 
         act.Should().Throw<InvalidOperationException>().WithMessage(message);
     }

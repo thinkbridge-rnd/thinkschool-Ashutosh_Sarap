@@ -11,16 +11,49 @@ using QuotesApi.Endpoints;
 using QuotesApi.Extensions;
 using QuotesApi.InterfaceImplementation;
 using QuotesApi.Interfaces;
+using Serilog;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-string secretKey = builder.Configuration["Jwt:Key"]
+
+// Connect application configuration to Azure Key Vault
+var keyVaultUri = builder.Configuration["KeyVault:VaultUri"]
+    ?? throw new InvalidOperationException("Key Vault URI is missing");
+
+builder.Configuration.AddAzureKeyVault(
+    new Uri(keyVaultUri),
+    new DefaultAzureCredential());
+
+// Retrieve Application Insights connection string from Key Vault
+var appInsightsConnectionString =
+    builder.Configuration["AppInsightsConnectionString"]
+    ?? throw new InvalidOperationException(
+        "Application Insights connection string is missing");
+
+
+//Sinks (Console) and log levels come from the "Serilog" section of appsettings.json
+builder.Host.UseSerilog((context, configuration) =>
+{
+    configuration.ReadFrom.Configuration(context.Configuration)
+        .Enrich.FromLogContext();
+});
+
+//One "Jwt" section feeds both JwtTokenGenerator (via IOptions<JwtOptions>) and the InternalJwt validation below
+var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
+builder.Services.Configure<JwtOptions>(jwtSection);
+var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
+
+string secretKey = jwtOptions.Key
     ?? throw new InvalidOperationException("JWT key is missing");
 
-string internalIssuer = builder.Configuration["Jwt:Issuer"]
+string internalIssuer = jwtOptions.Issuer
     ?? throw new InvalidOperationException("JWT issuer is missing");
 
-string internalAudience = builder.Configuration["Jwt:Audience"]
+string internalAudience = jwtOptions.Audience
     ?? throw new InvalidOperationException("JWT audience is missing");
 
 string authority = builder.Configuration["AzureAd:Authority"]
@@ -179,7 +212,33 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerHandler>();
 builder.Services.AddScoped<IAuthorizationHandler, CollectionOwnerHandler>();
 
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource
+        .AddService("QuotesApi"))
+    .WithTracing(tracing => tracing
+        .AddEntityFrameworkCoreInstrumentation()
+        .AddSource("QuotesApi")
+        .AddOtlpExporter())
+    .UseAzureMonitor(options =>
+    {
+        options.ConnectionString = appInsightsConnectionString;
+    });
+
 var app = builder.Build();
+
+//Serilog: TraceId = the OpenTelemetry trace id, so a log line can be looked up in Aspire.
+//Falls back to ASP.NET Core's request id if no Activity was started for this request.
+app.Use(async (context, next) =>
+{
+    var traceId = System.Diagnostics.Activity.Current?.TraceId.ToString()
+        ?? context.TraceIdentifier;
+
+    using (Serilog.Context.LogContext.PushProperty("TraceId", traceId))
+    {
+        await next();
+    }
+});
 
 // Middleware
 app.UseExceptionHandler();

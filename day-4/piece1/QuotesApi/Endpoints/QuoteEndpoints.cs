@@ -24,10 +24,19 @@ public static class QuoteEndpoints
 
     private static async Task<Results<Ok<PagedQuotesResponse>, ValidationProblem>> GetQuotesAsync(
         IQuoteRepository quoteRepository,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken,
         int page = 1,
         int size = 10)
     {
+        //ILogger<T> can't take a static class, so create the logger with this class's category
+        var logger = loggerFactory.CreateLogger(typeof(QuoteEndpoints));
+
+        logger.LogInformation(
+            "Fetching quotes for page {Page} with size {Size}",
+            page,
+            size);
+
         var errors = new Dictionary<string, string[]>();
         var offset = ((long)page - 1) * size;
 
@@ -55,6 +64,12 @@ public static class QuoteEndpoints
             page,
             size,
             cancellationToken);
+
+        logger.LogInformation(
+            "Retrieved {QuoteCount} quotes for page {Page} out of {TotalCount} in total",
+            quotes.Count,
+            page,
+            totalCount);
 
         var response = new PagedQuotesResponse(
             quotes.Select(ToResponse).ToArray(),
