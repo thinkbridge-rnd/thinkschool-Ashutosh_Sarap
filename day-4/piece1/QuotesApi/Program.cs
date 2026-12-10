@@ -12,6 +12,9 @@ using QuotesApi.Extensions;
 using QuotesApi.InterfaceImplementation;
 using QuotesApi.Interfaces;
 using Serilog;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -187,12 +190,28 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerHandler>();
 builder.Services.AddScoped<IAuthorizationHandler, CollectionOwnerHandler>();
 
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource
+        .AddService("QuotesApi"))
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
+        .AddEntityFrameworkCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        //Our own spans, from the ActivitySource in RefreshTokenService
+        .AddSource("QuotesApi")
+        .AddOtlpExporter());
+
 var app = builder.Build();
 
-//Serilog
+//Serilog: TraceId = the OpenTelemetry trace id, so a log line can be looked up in Aspire.
+//Falls back to ASP.NET Core's request id if no Activity was started for this request.
 app.Use(async (context, next) =>
 {
-    using (Serilog.Context.LogContext.PushProperty("TraceId", context.TraceIdentifier))
+    var traceId = System.Diagnostics.Activity.Current?.TraceId.ToString()
+        ?? context.TraceIdentifier;
+
+    using (Serilog.Context.LogContext.PushProperty("TraceId", traceId))
     {
         await next();
     }
