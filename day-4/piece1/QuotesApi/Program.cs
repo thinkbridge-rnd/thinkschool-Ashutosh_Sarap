@@ -14,9 +14,26 @@ using QuotesApi.Interfaces;
 using Serilog;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-
+using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+
+// Connect application configuration to Azure Key Vault
+var keyVaultUri = builder.Configuration["KeyVault:VaultUri"]
+    ?? throw new InvalidOperationException("Key Vault URI is missing");
+
+builder.Configuration.AddAzureKeyVault(
+    new Uri(keyVaultUri),
+    new DefaultAzureCredential());
+
+// Retrieve Application Insights connection string from Key Vault
+var appInsightsConnectionString =
+    builder.Configuration["AppInsightsConnectionString"]
+    ?? throw new InvalidOperationException(
+        "Application Insights connection string is missing");
+
 
 //Sinks (Console) and log levels come from the "Serilog" section of appsettings.json
 builder.Host.UseSerilog((context, configuration) =>
@@ -195,12 +212,13 @@ builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource
         .AddService("QuotesApi"))
     .WithTracing(tracing => tracing
-        .AddAspNetCoreInstrumentation()
         .AddEntityFrameworkCoreInstrumentation()
-        .AddHttpClientInstrumentation()
-        //Our own spans, from the ActivitySource in RefreshTokenService
         .AddSource("QuotesApi")
-        .AddOtlpExporter());
+        .AddOtlpExporter())
+    .UseAzureMonitor(options =>
+    {
+        options.ConnectionString = appInsightsConnectionString;
+    });
 
 var app = builder.Build();
 
