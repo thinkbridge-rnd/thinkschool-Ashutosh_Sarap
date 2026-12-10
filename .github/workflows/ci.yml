@@ -1,8 +1,12 @@
 name: CI
 
 on:
+  # Any push to any branch
   push:
+    branches: ['**']
+  # Pull requests opened or updated against main
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -16,7 +20,7 @@ jobs:
     # The Quotes API lives in a sub-folder of this repository
     defaults:
       run:
-        working-directory: day-2/piece4
+        working-directory: day-4/piece1
 
     steps:
       - name: Check out the repository
@@ -44,11 +48,30 @@ jobs:
           --no-build
           --logger "trx;LogFilePrefix=results"
           --logger "console;verbosity=normal"
+          --collect "XPlat Code Coverage"
           --results-directory TestResults
 
+      # Check whether code coverage is at least 70%
+      - name: Check code coverage
+        uses: irongut/CodeCoverageSummary@v1.3.0
+        with:
+          filename: day-4/piece1/TestResults/**/coverage.cobertura.xml
+          fail_below_min: true
+          format: markdown
+          output: both
+          thresholds: '70 80'
+
+      # Upload paths are relative to the repository root, not the working-directory above.
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: day-2/piece4/TestResults
+          path: day-4/piece1/TestResults/**/*.trx
+
+      - name: Upload code coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage
+          path: day-4/piece1/TestResults/**/coverage.cobertura.xml
