@@ -225,6 +225,9 @@ builder.Services.AddOpenTelemetry()
         options.ConnectionString = appInsightsConnectionString;
     });
 
+// Health checks
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
 //Serilog: TraceId = the OpenTelemetry trace id, so a log line can be looked up in Aspire.
@@ -259,5 +262,5 @@ await using (var scope = app.Services.CreateAsyncScope())
 app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
 app.MapCollectionEndpoints();
-
+app.MapHealthChecks("/health");
 app.Run();
