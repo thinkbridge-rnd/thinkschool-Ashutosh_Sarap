@@ -28,9 +28,14 @@ builder.Configuration.AddAzureKeyVault(
     new Uri(keyVaultUri),
     new DefaultAzureCredential());
 
-// Retrieve Application Insights connection string from Key Vault
+// Retrieve Application Insights connection string from Key Vault this is for local development
+// var appInsightsConnectionString =
+//     builder.Configuration["AppInsightsConnectionString"]
+//     ?? throw new InvalidOperationException(
+//         "Application Insights connection string is missing");
+
 var appInsightsConnectionString =
-    builder.Configuration["AppInsightsConnectionString"]
+    builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]
     ?? throw new InvalidOperationException(
         "Application Insights connection string is missing");
 
