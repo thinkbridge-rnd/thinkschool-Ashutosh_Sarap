@@ -32,7 +32,7 @@ public static class QuoteEndpoints
     {
         //ILogger<T> can't take a static class, so create the logger with this class's category
         var logger = loggerFactory.CreateLogger(typeof(QuoteEndpoints));
-
+        Thread.Sleep(1500); // Simulate a long-running operation for demonstration purposes
         logger.LogInformation(
             "Fetching quotes for page {Page} with size {Size}",
             page,
