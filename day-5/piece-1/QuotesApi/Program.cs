@@ -76,6 +76,9 @@ builder.Services.AddTransient<IIdGenerator, GuidIdGenerator>();
 builder.Services.AddSingleton<JwtTokenGenerator>();
 builder.Services.AddScoped<RefreshTokenService>();
 
+//Polly retry, circuit breaker and timeout around Entra's metadata/signing-key downloads
+builder.Services.AddEntraBackchannel();
+
 // Authentication
 builder.Services
     .AddAuthentication(options =>
