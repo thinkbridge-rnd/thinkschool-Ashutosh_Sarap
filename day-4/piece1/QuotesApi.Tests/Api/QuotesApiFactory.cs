@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -81,7 +82,7 @@ public sealed class QuotesApiFactory(SqlServerContainerFixture sqlServer) : WebA
     public string CreateAccessToken(DateTimeOffset? issuedAt = null)
     {
         var generator = new JwtTokenGenerator(
-            Services.GetRequiredService<IConfiguration>(),
+            Services.GetRequiredService<IOptions<JwtOptions>>(),
             new FakeClock(issuedAt ?? DateTimeOffset.UtcNow));
 
         return generator.CreateAccessToken(
