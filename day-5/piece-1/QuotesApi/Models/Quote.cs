@@ -30,6 +30,9 @@ public class Quote
     //Id of the user who created the quote; used to decide who may delete it
     public string OwnerId { get; private set; } = string.Empty;
 
+    //The date and time when the quote was created
+    public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
+
     //Throws DomainException when an invariant is violated
     public static Quote Create(string? author, string? text, string ownerId)
     {
