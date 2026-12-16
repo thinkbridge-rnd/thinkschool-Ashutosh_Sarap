@@ -21,23 +21,37 @@ var builder = WebApplication.CreateBuilder(args);
 
 
 // Connect application configuration to Azure Key Vault
-var keyVaultUri = builder.Configuration["KeyVault:VaultUri"]
-    ?? throw new InvalidOperationException("Key Vault URI is missing");
+// var keyVaultUri = builder.Configuration["KeyVault:VaultUri"]
+//     ?? throw new InvalidOperationException("Key Vault URI is missing");
 
-builder.Configuration.AddAzureKeyVault(
-    new Uri(keyVaultUri),
-    new DefaultAzureCredential());
+// builder.Configuration.AddAzureKeyVault(
+//     new Uri(keyVaultUri),
+//     new DefaultAzureCredential());
 
-// Retrieve Application Insights connection string from Key Vault this is for local development
+// // Retrieve Application Insights connection string from Key Vault this is for local development
+// // var appInsightsConnectionString =
+// //     builder.Configuration["AppInsightsConnectionString"]
+// //     ?? throw new InvalidOperationException(
+// //         "Application Insights connection string is missing");
+
 // var appInsightsConnectionString =
-//     builder.Configuration["AppInsightsConnectionString"]
+//     builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]
 //     ?? throw new InvalidOperationException(
 //         "Application Insights connection string is missing");
 
-var appInsightsConnectionString =
-    builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]
-    ?? throw new InvalidOperationException(
-        "Application Insights connection string is missing");
+// Integration tests run as "Testing" and must not depend on Azure
+var isTesting = builder.Environment.IsEnvironment("Testing");
+
+// Connect application configuration to Azure Key Vault
+if (!isTesting)
+{
+    var keyVaultUri = builder.Configuration["KeyVault:VaultUri"]
+        ?? throw new InvalidOperationException("Key Vault URI is missing");
+
+    builder.Configuration.AddAzureKeyVault(
+        new Uri(keyVaultUri),
+        new DefaultAzureCredential());
+}
 
 
 //Sinks (Console) and log levels come from the "Serilog" section of appsettings.json
@@ -221,17 +235,38 @@ builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerHandler>();
 builder.Services.AddScoped<IAuthorizationHandler, CollectionOwnerHandler>();
 
 
-builder.Services.AddOpenTelemetry()
+// builder.Services.AddOpenTelemetry()
+//     .ConfigureResource(resource => resource
+//         .AddService("QuotesApi"))
+//     .WithTracing(tracing => tracing
+//         .AddEntityFrameworkCoreInstrumentation()
+//         .AddSource("QuotesApi")
+//         .AddOtlpExporter())
+//     .UseAzureMonitor(options =>
+//     {
+//         options.ConnectionString = appInsightsConnectionString;
+//     });
+
+var telemetry = builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource
         .AddService("QuotesApi"))
     .WithTracing(tracing => tracing
         .AddEntityFrameworkCoreInstrumentation()
         .AddSource("QuotesApi")
-        .AddOtlpExporter())
-    .UseAzureMonitor(options =>
+        .AddOtlpExporter());
+
+if (!isTesting)
+{
+    var appInsightsConnectionString =
+        builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]
+        ?? throw new InvalidOperationException(
+            "Application Insights connection string is missing");
+
+    telemetry.UseAzureMonitor(options =>
     {
         options.ConnectionString = appInsightsConnectionString;
     });
+}
 
 // Health checks
 builder.Services.AddHealthChecks();

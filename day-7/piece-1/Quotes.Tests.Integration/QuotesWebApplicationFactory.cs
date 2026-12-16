@@ -48,6 +48,7 @@ public sealed class QuotesWebApplicationFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment("Testing");
         builder.UseSetting("Jwt:Key", _internalKey);
         builder.UseSetting("Jwt:Issuer", InternalIssuer);
         builder.UseSetting("Jwt:Audience", InternalAudience);

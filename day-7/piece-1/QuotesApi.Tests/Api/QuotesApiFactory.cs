@@ -47,6 +47,8 @@ public sealed class QuotesApiFactory(SqlServerContainerFixture sqlServer) : WebA
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment("Testing");
+
         //A fresh random key per test run, so tests never depend on the developer's user secrets
         builder.UseSetting(
             "Jwt:Key",
