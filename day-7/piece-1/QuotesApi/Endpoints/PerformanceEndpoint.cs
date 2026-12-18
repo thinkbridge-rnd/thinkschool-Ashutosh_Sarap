@@ -10,6 +10,7 @@ public static class PerformanceEndpoint
         var performanceGroup = app.MapGroup("/api/performance");
 
         performanceGroup.MapGet("/slow-authors", GetSlowAuthorsAsync);
+        performanceGroup.MapGet("/slow-authors-fix", GetSlowAuthorsAsyncFix);
 
         return app;
     }
@@ -43,6 +44,21 @@ public static class PerformanceEndpoint
 
             result.Add(new { Author = author, Quotes = quotes });
         }
+
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetSlowAuthorsAsyncFix(AppDbContext db)
+    {
+        // Query 1: Fetch all authors
+        var authorsAndQuotes = db.Quotes
+            .GroupBy(q => q.Author)
+            .Select(g => new { Author = g.Key, Quotes = g.Select(q => q.Content).ToList() });
+
+        Console.WriteLine("=== AUTHORS AND QUOTES QUERY ===");
+        Console.WriteLine(authorsAndQuotes.ToQueryString());
+        var result = await authorsAndQuotes.ToListAsync();
+
 
         return Results.Ok(result);
     }
