@@ -160,3 +160,6 @@ Authorization: Bearer {{loginUserB.response.body.$.access_token}}
 
 ###Slow performance test
 GET {{baseUrl}}/api/performance/slow-authors
+
+###Slow performance test with fix
+GET {{baseUrl}}/api/performance/slow-authors-fix

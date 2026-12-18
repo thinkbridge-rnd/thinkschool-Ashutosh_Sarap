@@ -49,6 +49,14 @@ public class AppDbContext : DbContext
             .IsRequired()
             .HasMaxLength(100);
 
+        modelBuilder.Entity<Quote>(q =>
+        {
+            q.Property(q => q.Author)
+                .HasMaxLength(100)
+                .IsRequired();
+                
+        });
+
         modelBuilder.Entity<Collection>(collection =>
         {
             collection.HasKey(c => c.Id);
@@ -89,5 +97,7 @@ public class AppDbContext : DbContext
                 PasswordHash = "$2a$11$2NIwJaYRxUvNyxqTSgIFPOvw8fx4TzGaOD96saRzwqGlst8q3Z0s6"
             }
         );
+
+        
     }
 }
