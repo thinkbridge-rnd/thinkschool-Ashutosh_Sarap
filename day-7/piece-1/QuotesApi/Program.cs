@@ -42,8 +42,12 @@ var builder = WebApplication.CreateBuilder(args);
 // Integration tests run as "Testing" and must not depend on Azure
 var isTesting = builder.Environment.IsEnvironment("Testing");
 
+// Local development runs fully local (LocalDB, no Key Vault, no Application Insights).
+// Key Vault is added last, so loading it here would override the local connection string.
+var useAzure = !isTesting && !builder.Environment.IsDevelopment();
+
 // Connect application configuration to Azure Key Vault
-if (!isTesting)
+if (useAzure)
 {
     var keyVaultUri = builder.Configuration["KeyVault:VaultUri"]
         ?? throw new InvalidOperationException("Key Vault URI is missing");
@@ -255,7 +259,7 @@ var telemetry = builder.Services.AddOpenTelemetry()
         .AddSource("QuotesApi")
         .AddOtlpExporter());
 
-if (!isTesting)
+if (useAzure)
 {
     var appInsightsConnectionString =
         builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]
@@ -306,4 +310,5 @@ app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
 app.MapCollectionEndpoints();
 app.MapHealthChecks("/health");
+app.MapPerformanceEndpoints();
 app.Run();

@@ -157,3 +157,6 @@ Authorization: Bearer {{loginUserA.response.body.$.access_token}}
 ### Scenario B2: User B attempts to delete User A's other quote → 403 Forbidden
 DELETE {{baseUrl}}/api/quotes/{{quoteForUserBDeleteAttempt.response.body.$.id}}
 Authorization: Bearer {{loginUserB.response.body.$.access_token}}
+
+###Slow performance test
+GET {{baseUrl}}/api/performance/slow-authors
