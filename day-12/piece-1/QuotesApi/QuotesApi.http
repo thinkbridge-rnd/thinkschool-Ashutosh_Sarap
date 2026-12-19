@@ -92,7 +92,7 @@ Content-Type: application/json
 
 {
   "author": "User A",
-  "text": "This is a quote 2"
+  "text": "Day 12 task 1 CQRS q3"
 }
 
 ### Scenario A2: Create a quote without quotes.write → 403 Forbidden

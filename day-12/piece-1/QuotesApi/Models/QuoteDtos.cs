@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using QuotesApi.QuotesCommandQueries.Queries;
 
 namespace QuotesApi.Models;
 
@@ -19,7 +20,7 @@ public sealed record QuoteResponse(int Id, string Author, string? Text);
 
 //A page of quotes and its pagination metadata
 public sealed record PagedQuotesResponse(
-    IReadOnlyList<QuoteResponse> Items,
+    IReadOnlyList<QuoteReadModel> Items,
     int Page,
     int Size,
     int TotalCount);

@@ -1,7 +1,10 @@
 using System.Security.Claims;
+using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
 using QuotesApi.Auth;
 using QuotesApi.Models;
+using QuotesApi.QuotesCommandQueries.Commands;
+using QuotesApi.QuotesCommandQueries.Queries;
 using QuotesApi.Repositories;
 using System.Threading;
 
@@ -24,7 +27,7 @@ public static class QuoteEndpoints
     }
 
     private static async Task<Results<Ok<PagedQuotesResponse>, ValidationProblem>> GetQuotesAsync(
-        IQuoteRepository quoteRepository,
+        ISender sender,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken,
         int page = 1,
@@ -61,22 +64,13 @@ public static class QuoteEndpoints
             return TypedResults.ValidationProblem(errors);
         }
 
-        var (quotes, totalCount) = await quoteRepository.GetQuotesAsync(
-            page,
-            size,
-            cancellationToken);
+        var response = await sender.Send(new GetQuotesQuery(page, size), cancellationToken);
 
         logger.LogInformation(
             "Retrieved {QuoteCount} quotes for page {Page} out of {TotalCount} in total",
-            quotes.Count,
+            response.Items.Count,
             page,
-            totalCount);
-
-        var response = new PagedQuotesResponse(
-            quotes.Select(ToResponse).ToArray(),
-            page,
-            size,
-            totalCount);
+            response.TotalCount);
 
         return TypedResults.Ok(response);
     }
@@ -84,19 +78,20 @@ public static class QuoteEndpoints
     private static async Task<Created<QuoteResponse>> CreateAsync(
         CreateQuoteRequest request,
         ClaimsPrincipal user,
-        IQuoteRepository quoteRepository,
+        ISender sender,
         CancellationToken cancellationToken)
     {
-        //Invariant violations throw DomainException, which DomainExceptionHandler maps to 400
-        var quote = Quote.Create(request.Author, request.Text, user.GetUserId() ?? string.Empty);
+        //The request body is validated before this runs; domain rules run in the handler (Quote.Create)
+        var command = new CreateQuoteCommand(
+            request.Author,
+            request.Text,
+            user.GetUserId() ?? string.Empty);
 
-        var createdQuote = await quoteRepository.CreateAsync(
-            quote,
-            cancellationToken);
+        var createdQuote = await sender.Send(command, cancellationToken);
 
         return TypedResults.Created(
             $"/api/quotes/{createdQuote.Id}",
-            ToResponse(createdQuote));
+            createdQuote);
     }
 
     private static async Task<Results<Ok<QuoteResponse>, NotFound>> GetByIdAsync(

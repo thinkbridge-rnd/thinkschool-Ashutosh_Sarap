@@ -11,6 +11,7 @@ using QuotesApi.Endpoints;
 using QuotesApi.Extensions;
 using QuotesApi.InterfaceImplementation;
 using QuotesApi.Interfaces;
+using QuotesApi.QuotesCommandQueries.Commands;
 using Serilog;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -88,6 +89,9 @@ string audience = builder.Configuration["AzureAd:Audience"]
 // Services
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddValidation();
+
+//Finds every IRequestHandler in this assembly (CreateQuoteHandler, GetQuotesHandler) and registers ISender/IMediator
+builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblyContaining<CreateQuoteCommand>());
 
 builder.Services.AddSingleton<IClock, QuotesApi.InterfaceImplementation.SystemClock>();
 builder.Services.AddTransient<IIdGenerator, GuidIdGenerator>();
