@@ -9,6 +9,10 @@
 ### Get a page of quotes
 GET {{baseUrl}}/api/quotes?page=1&size=20
 
+### EF Core vs Dapper: pick EF or Dapper by commenting the Send line in QuoteEndpoints.GetQuotesAsync,
+### restart, then send this ~5 times and read "GetQuotes handler took ..." in the console (ignore the first call)
+GET {{baseUrl}}/api/quotes?page=1&size=10
+
 ### Create a quote without a token (returns 401; see Scenario A1 for an authorized create)
 POST {{baseUrl}}/api/quotes
 Content-Type: application/json
