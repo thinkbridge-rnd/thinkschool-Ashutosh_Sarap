@@ -46,11 +46,12 @@
             <th scope="col">ID</th>
             <th scope="col">Author</th>
             <th scope="col">Text</th>
+            <th scope="col"><span class="visually-hidden">Details</span></th>
           </tr>
         </thead>
         <tbody>
           @for (quote of quotes(); track quote.id) {
-            <tr data-testid="quote-row">
+            <tr data-testid="quote-row" [class.selected]="quote.id === selectedQuoteId()">
               <td>{{ quote.id }}</td>
               <td>{{ quote.author }}</td>
               <td>
@@ -59,6 +60,16 @@
                 } @else {
                   <em class="muted">(no text)</em>
                 }
+              </td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="view-quote"
+                  [attr.aria-pressed]="quote.id === selectedQuoteId()"
+                  (click)="selectQuote(quote.id)"
+                >
+                  View
+                </button>
               </td>
             </tr>
           }
@@ -80,4 +91,46 @@
       Next
     </button>
   </nav>
+
+  <!-- Detail panel: its own state (detailStatus), independent of the list's @switch above. -->
+  <aside class="detail" aria-label="Quote details" aria-live="polite" data-testid="detail">
+    <header class="detail-header">
+      <h2>Quote details</h2>
+      @if (hasSelection()) {
+        <button type="button" data-testid="close-detail" (click)="closeDetail()">Close</button>
+      }
+    </header>
+
+    @switch (detailStatus()) {
+      @case ('idle') {
+        <p class="state" data-testid="detail-idle">Select a quote to see its details.</p>
+      }
+      @case ('loading') {
+        <p class="state" data-testid="detail-loading">Loading quote #{{ selectedQuoteId() }}…</p>
+      }
+      @case ('error') {
+        <div class="state error" role="alert" data-testid="detail-error">
+          <p>{{ detailErrorMessage() }}</p>
+        </div>
+      }
+      @case ('loaded') {
+        @if (selectedQuote(); as quote) {
+          <dl class="detail-fields" data-testid="detail-loaded">
+            <dt>ID</dt>
+            <dd data-testid="detail-id">{{ quote.id }}</dd>
+            <dt>Author</dt>
+            <dd data-testid="detail-author">{{ quote.author }}</dd>
+            <dt>Text</dt>
+            <dd data-testid="detail-text">
+              @if (quote.text) {
+                {{ quote.text }}
+              } @else {
+                <em class="muted">(no text)</em>
+              }
+            </dd>
+          </dl>
+        }
+      }
+    }
+  </aside>
 </section>

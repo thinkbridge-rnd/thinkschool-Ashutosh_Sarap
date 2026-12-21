@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { API_BASE_URL } from '../api.config';
-import { PagedQuotesResponse, QuoteReadModel } from './quote.models';
+import { PagedQuotesResponse, QuoteReadModel, QuoteResponse } from './quote.models';
 
 /**
  * Thrown when the API answers 2xx but the JSON does not match PagedQuotesResponse
@@ -31,6 +31,23 @@ export class QuoteService {
       .get<unknown>(`${this.baseUrl}/quotes`, { params })
       .pipe(map(assertPagedQuotesResponse));
   }
+
+  /** GET /api/quotes/{id} — 200 with a bare QuoteResponse, or 404 with an empty body. */
+  getQuote(id: number): Observable<QuoteResponse> {
+    return this.http
+      .get<unknown>(`${this.baseUrl}/quotes/${id}`)
+      .pipe(map(assertQuoteResponse));
+  }
+}
+
+/** Same field rules as a list item: id (number), author (string), text (string or null). */
+function assertQuoteResponse(body: unknown): QuoteResponse {
+  if (!isQuoteReadModel(body)) {
+    throw new UnexpectedResponseError(
+      'quote must have id (number), author (string) and text (string or null)',
+    );
+  }
+  return body;
 }
 
 /** Checks the JSON against the backend contract; throws UnexpectedResponseError on the first mismatch. */

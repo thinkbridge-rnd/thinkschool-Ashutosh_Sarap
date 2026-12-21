@@ -28,3 +28,14 @@ export interface PagedQuotesResponse {
   size: number;
   totalCount: number;
 }
+
+/**
+ * Body of GET /api/quotes/{id}: a bare object, not wrapped like the list.
+ * Backend: QuotesApi/Models/QuoteDtos.cs
+ *   public sealed record QuoteResponse(int Id, string Author, string? Text);
+ *
+ * It is a different C# record from QuoteReadModel but has the same three
+ * fields today, so it reuses that shape. If the backend records ever
+ * diverge, turn this alias into its own interface.
+ */
+export type QuoteResponse = QuoteReadModel;
