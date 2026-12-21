@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { QuoteService, UnexpectedResponseError } from './quote.service';
-import { PagedQuotesResponse } from './quote.models';
+import { PagedQuotesResponse, QuoteResponse } from './quote.models';
 
 describe('QuoteService', () => {
   let service: QuoteService;
@@ -47,6 +47,55 @@ describe('QuoteService', () => {
     service.getQuotes(1, 10).subscribe((r) => (result = r));
     http.expectOne((r) => r.url === '/api/quotes').flush(body);
     expect(result).toEqual(body);
+  });
+
+  describe('getQuote (GET /api/quotes/{id})', () => {
+    it('requests /api/quotes/{id} and returns the bare quote object', () => {
+      // Shape copied from the real backend: GET /api/quotes/3 -> 200
+      const body = { id: 3, author: 'Rahul Sharma', text: 'Success comes from consistency' };
+      let result: QuoteResponse | undefined;
+
+      service.getQuote(3).subscribe((r) => (result = r));
+
+      const req = http.expectOne('/api/quotes/3');
+      expect(req.request.method).toBe('GET');
+      req.flush(body);
+      expect(result).toEqual(body);
+    });
+
+    it('accepts text: null', () => {
+      let result: QuoteResponse | undefined;
+      service.getQuote(9).subscribe((r) => (result = r));
+      http.expectOne('/api/quotes/9').flush({ id: 9, author: 'X', text: null });
+      expect(result).toEqual({ id: 9, author: 'X', text: null });
+    });
+
+    it('passes a 404 through as an error (never as an empty success)', () => {
+      let error: unknown;
+      let nexted = false;
+      service.getQuote(999999).subscribe({ next: () => (nexted = true), error: (e) => (error = e) });
+
+      // Real backend: 404 with Content-Length: 0
+      http.expectOne('/api/quotes/999999').flush(null, { status: 404, statusText: 'Not Found' });
+
+      expect(nexted).toBe(false);
+      expect(error).toBeInstanceOf(HttpErrorResponse);
+      expect((error as HttpErrorResponse).status).toBe(404);
+    });
+
+    const invalid: [string, object][] = [
+      ['wrapped like the list', { items: [{ id: 1, author: 'User A', text: 'q' }], page: 1, size: 10, totalCount: 1 }],
+      ['text renamed to content', { id: 1, author: 'User A', content: 'q' }],
+      ['id as a string', { id: '1', author: 'User A', text: 'q' }],
+    ];
+    for (const [name, body] of invalid) {
+      it(`rejects an invalid body: ${name}`, () => {
+        let error: unknown;
+        service.getQuote(1).subscribe({ error: (e) => (error = e) });
+        http.expectOne('/api/quotes/1').flush(body);
+        expect(error).toBeInstanceOf(UnexpectedResponseError);
+      });
+    }
   });
 
   describe('rejects a 2xx response that breaks the contract', () => {
