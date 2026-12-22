@@ -1,0 +1,147 @@
+<section class="dashboard">
+  <header class="toolbar">
+    <h1>Quotes Dashboard</h1>
+    <div class="toolbar-actions">
+      @if (userEmail(); as email) {
+        <span data-testid="user-email">Logged in as {{ email }}</span>
+      }
+      <button type="button" class="refresh" (click)="refresh()" [disabled]="status() === 'loading'">
+        Refresh
+      </button>
+      <!-- Links because they navigate; styled as buttons. -->
+      <a class="button" routerLink="/login">Login</a>
+      <a class="button" routerLink="/quotes/new">Add Quote</a>
+    </div>
+  </header>
+
+  <!-- Always in the DOM, so screen readers announce the text when it appears. -->
+  <p class="notice" role="status" data-testid="notice">{{ notice() }}</p>
+
+  <div class="controls">
+    <label>
+      Per page
+      <select
+        #sizeSelect
+        data-testid="page-size"
+        (change)="changePageSize(+sizeSelect.value)"
+        [disabled]="status() === 'loading'"
+      >
+        @for (size of pageSizeOptions; track size) {
+          <option [value]="size" [selected]="size === pageSize()">{{ size }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  @switch (viewState()) {
+    @case ('loading') {
+      <p class="state" data-testid="loading">Loading quotes…</p>
+    }
+    @case ('error') {
+      <div class="state error" role="alert" data-testid="error">
+        <p>{{ errorMessage() }}</p>
+        <button type="button" (click)="refresh()">Try again</button>
+      </div>
+    }
+    @case ('empty') {
+      <p class="state" data-testid="empty">No quotes found.</p>
+    }
+    @case ('success') {
+      <p class="summary" data-testid="summary">
+        Showing {{ quotes().length }} loaded quotes ({{ totalCount() }} in total)
+      </p>
+
+      <table class="quotes">
+        <thead>
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">Author</th>
+            <th scope="col">Text</th>
+            <th scope="col"><span class="visually-hidden">Details</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (quote of quotes(); track quote.id) {
+            <tr data-testid="quote-row" [class.selected]="quote.id === selectedQuoteId()">
+              <td>{{ quote.id }}</td>
+              <td>{{ quote.author }}</td>
+              <td>
+                @if (quote.text) {
+                  {{ quote.text }}
+                } @else {
+                  <em class="muted">(no text)</em>
+                }
+              </td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="view-quote"
+                  [attr.aria-pressed]="quote.id === selectedQuoteId()"
+                  (click)="selectQuote(quote.id)"
+                >
+                  View
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+
+  <nav class="pager" aria-label="Pagination">
+    <button type="button" (click)="goToPage(page() - 1)" [disabled]="page() <= 1 || status() === 'loading'">
+      Previous
+    </button>
+    <span data-testid="page-info">Page {{ page() }} of {{ totalPages() }}</span>
+    <button
+      type="button"
+      (click)="goToPage(page() + 1)"
+      [disabled]="page() >= totalPages() || status() === 'loading'"
+    >
+      Next
+    </button>
+  </nav>
+
+  <!-- Detail panel: its own state (detailStatus), independent of the list's @switch above. -->
+  <aside class="detail" aria-label="Quote details" aria-live="polite" data-testid="detail">
+    <header class="detail-header">
+      <h2>Quote details</h2>
+      @if (hasSelection()) {
+        <button type="button" data-testid="close-detail" (click)="closeDetail()">Close</button>
+      }
+    </header>
+
+    @switch (detailStatus()) {
+      @case ('idle') {
+        <p class="state" data-testid="detail-idle">Select a quote to see its details.</p>
+      }
+      @case ('loading') {
+        <p class="state" data-testid="detail-loading">Loading quote #{{ selectedQuoteId() }}…</p>
+      }
+      @case ('error') {
+        <div class="state error" role="alert" data-testid="detail-error">
+          <p>{{ detailErrorMessage() }}</p>
+        </div>
+      }
+      @case ('loaded') {
+        @if (selectedQuote(); as quote) {
+          <dl class="detail-fields" data-testid="detail-loaded">
+            <dt>ID</dt>
+            <dd data-testid="detail-id">{{ quote.id }}</dd>
+            <dt>Author</dt>
+            <dd data-testid="detail-author">{{ quote.author }}</dd>
+            <dt>Text</dt>
+            <dd data-testid="detail-text">
+              @if (quote.text) {
+                {{ quote.text }}
+              } @else {
+                <em class="muted">(no text)</em>
+              }
+            </dd>
+          </dl>
+        }
+      }
+    }
+  </aside>
+</section>

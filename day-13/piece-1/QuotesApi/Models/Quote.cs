@@ -3,7 +3,7 @@ namespace QuotesApi.Models;
 //Aggregate root: a quote whose text is fixed once created
 public class Quote
 {
-    public const int AuthorMaxLength = 200;
+    public const int AuthorMaxLength = 100;
     public const int TextMaxLength = 1000;
 
     //Used by EF Core when materializing from the database

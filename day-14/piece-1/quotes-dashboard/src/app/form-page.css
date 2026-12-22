@@ -1,0 +1,71 @@
+/* Shared by the login and create-quote pages; same look as quotes.component.css. */
+.form-page {
+  max-width: 480px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+  color: #1f2937;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+input,
+textarea,
+button {
+  font: inherit;
+  padding: 0.35rem 0.75rem;
+}
+
+[aria-invalid='true'] {
+  border: 2px solid #991b1b;
+}
+
+/* Space is reserved so the submit button does not move away from under the mouse
+   when leaving a field shows its error. */
+.field-message {
+  min-height: 1.75rem;
+}
+
+.field-error,
+.hint {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.field-error {
+  color: #991b1b;
+}
+
+.hint {
+  color: #4b5563;
+}
+
+.form-error,
+.login-note {
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+}
+
+.form-error {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.login-note {
+  background: #f3f4f6;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

@@ -1,0 +1,20 @@
+# Optional: a SQL Server 2022 you start by hand, e.g. to run the API against Docker instead of LocalDB.
+# The automated tests do NOT use this file: they start their own container with Testcontainers.
+#
+#   $env:MSSQL_SA_PASSWORD = "<a strong password>"   # at least 8 chars, upper, lower, digit, symbol
+#   docker compose up -d        # start
+#   docker compose down         # stop and remove (add -v to also delete the data volume)
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      # Read from your environment so no password is stored in the repository
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD before running docker compose}
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+
+volumes:
+  sqlserver-data:
