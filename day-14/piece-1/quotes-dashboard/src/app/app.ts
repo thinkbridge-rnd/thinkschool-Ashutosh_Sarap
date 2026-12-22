@@ -1,10 +1,9 @@
 import { Component } from '@angular/core';
-
-import { QuotesComponent } from './quotes/quotes.component';
+import { RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-root',
-  imports: [QuotesComponent],
-  template: '<app-quotes />',
+  imports: [RouterOutlet],
+  template: '<main><router-outlet /></main>',
 })
 export class App {}

@@ -3,7 +3,11 @@ import {
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
 } from '@angular/core';
-import { provideHttpClient, withFetch } from '@angular/common/http';
+import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+
+import { routes } from './app.routes';
+import { authInterceptor } from './auth/auth.interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -11,7 +15,9 @@ export const appConfig: ApplicationConfig = {
     // Zoneless is already the default in Angular 21 (zone.js is not installed);
     // listing it here makes that choice explicit and visible in code review.
     provideZonelessChangeDetection(),
-    // HttpClient for QuoteService; withFetch() uses the browser fetch API.
-    provideHttpClient(withFetch()),
+    provideRouter(routes),
+    // HttpClient for the services; withFetch() uses the browser fetch API.
+    // authInterceptor adds the Bearer token, only to requests marked REQUIRES_AUTH.
+    provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
   ],
 };

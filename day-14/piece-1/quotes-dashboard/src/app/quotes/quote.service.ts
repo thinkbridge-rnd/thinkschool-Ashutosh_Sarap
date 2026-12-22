@@ -1,21 +1,11 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { API_BASE_URL } from '../api.config';
-import { PagedQuotesResponse, QuoteReadModel, QuoteResponse } from './quote.models';
-
-/**
- * Thrown when the API answers 2xx but the JSON does not match PagedQuotesResponse
- * (e.g. a property was renamed in the backend). Without this check, http.get<T>
- * would only *claim* the type at compile time and bad data would reach the UI.
- */
-export class UnexpectedResponseError extends Error {
-  constructor(detail: string) {
-    super(`Unexpected response from the Quotes API: ${detail}`);
-    this.name = 'UnexpectedResponseError';
-  }
-}
+import { UnexpectedResponseError } from '../api-error';
+import { REQUIRES_AUTH } from '../auth/auth.interceptor';
+import { CreateQuoteRequest, PagedQuotesResponse, QuoteReadModel, QuoteResponse } from './quote.models';
 
 /** All HTTP communication for quotes lives here; components never touch HttpClient. */
 @Injectable({ providedIn: 'root' })
@@ -36,6 +26,15 @@ export class QuoteService {
   getQuote(id: number): Observable<QuoteResponse> {
     return this.http
       .get<unknown>(`${this.baseUrl}/quotes/${id}`)
+      .pipe(map(assertQuoteResponse));
+  }
+
+  /** POST /api/quotes: 201 with the created quote, 400 ProblemDetails, or 401 with an empty body. */
+  createQuote(request: CreateQuoteRequest): Observable<QuoteResponse> {
+    return this.http
+      .post<unknown>(`${this.baseUrl}/quotes`, request, {
+        context: new HttpContext().set(REQUIRES_AUTH, true),
+      })
       .pipe(map(assertQuoteResponse));
   }
 }

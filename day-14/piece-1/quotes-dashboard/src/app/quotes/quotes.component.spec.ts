@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { Observable, Subject, of } from 'rxjs';
@@ -31,7 +32,7 @@ describe('QuotesComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [QuotesComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(QuotesComponent);
@@ -455,7 +456,7 @@ describe('QuotesComponent detail race conditions (controlled responses)', () => 
     pending = new Map();
     TestBed.configureTestingModule({
       imports: [QuotesComponent],
-      providers: [{ provide: QuoteService, useValue: fakeService }],
+      providers: [{ provide: QuoteService, useValue: fakeService }, provideRouter([])],
     });
     fixture = TestBed.createComponent(QuotesComponent);
     component = fixture.componentInstance;

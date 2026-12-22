@@ -1,10 +1,21 @@
 <section class="dashboard">
   <header class="toolbar">
     <h1>Quotes Dashboard</h1>
-    <button type="button" class="refresh" (click)="refresh()" [disabled]="status() === 'loading'">
-      Refresh
-    </button>
+    <div class="toolbar-actions">
+      @if (userEmail(); as email) {
+        <span data-testid="user-email">Logged in as {{ email }}</span>
+      }
+      <button type="button" class="refresh" (click)="refresh()" [disabled]="status() === 'loading'">
+        Refresh
+      </button>
+      <!-- Links because they navigate; styled as buttons. -->
+      <a class="button" routerLink="/login">Login</a>
+      <a class="button" routerLink="/quotes/new">Add Quote</a>
+    </div>
   </header>
+
+  <!-- Always in the DOM, so screen readers announce the text when it appears. -->
+  <p class="notice" role="status" data-testid="notice">{{ notice() }}</p>
 
   <div class="controls">
     <label>

@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { QuoteService, UnexpectedResponseError } from './quote.service';
+import { UnexpectedResponseError } from '../api-error';
+import { QuoteService } from './quote.service';
 import { PagedQuotesResponse, QuoteResponse } from './quote.models';
 
 describe('QuoteService', () => {

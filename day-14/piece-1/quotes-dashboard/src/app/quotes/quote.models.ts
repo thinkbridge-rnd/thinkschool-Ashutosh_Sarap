@@ -39,3 +39,21 @@ export interface PagedQuotesResponse {
  * diverge, turn this alias into its own interface.
  */
 export type QuoteResponse = QuoteReadModel;
+
+/**
+ * Body of POST /api/quotes. The owner is not sent: the backend reads it from the token.
+ * Backend: QuotesApi/Models/QuoteDtos.cs, CreateQuoteRequest.
+ */
+export interface CreateQuoteRequest {
+  author: string;
+  text: string;
+}
+
+/** What the create page tells the list page when it navigates there after a 201. */
+export interface CreatedQuoteInfo {
+  createdQuoteId: number;
+}
+
+/** Backend: Quote.AuthorMaxLength and Quote.TextMaxLength in QuotesApi/Models/Quote.cs. */
+export const AUTHOR_MAX_LENGTH = 100;
+export const TEXT_MAX_LENGTH = 1000;

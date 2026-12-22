@@ -2,10 +2,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
+import { Router, RouterLink } from '@angular/router';
 import { EMPTY, Subject, catchError, map, of, switchMap } from 'rxjs';
 
-import { QuoteReadModel, QuoteResponse } from './quote.models';
-import { QuoteService, UnexpectedResponseError } from './quote.service';
+import { UnexpectedResponseError, describeError } from '../api-error';
+import { AuthService } from '../auth/auth.service';
+import { CreatedQuoteInfo, QuoteReadModel, QuoteResponse } from './quote.models';
+import { QuoteService } from './quote.service';
 
 /** State of the last HTTP request. 'empty' vs 'success' is derived later from the data. */
 type RequestStatus = 'loading' | 'loaded' | 'error';
@@ -26,6 +29,7 @@ export const PAGE_SIZE_OPTIONS = [5, 10, 20, 50, 100] as const;
 
 @Component({
   selector: 'app-quotes',
+  imports: [RouterLink],
   templateUrl: './quotes.component.html',
   styleUrl: './quotes.component.css',
 })
@@ -33,6 +37,19 @@ export class QuotesComponent {
   private readonly quoteService = inject(QuoteService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly title = inject(Title);
+  private readonly auth = inject(AuthService);
+
+  protected readonly userEmail = () => this.auth.userEmail();
+
+  /**
+   * Id of the quote the create form just added (passed as navigation info), until it is shown.
+   * The API sorts by id, so the new quote is on the last page, not on page 1.
+   */
+  private createdQuoteId = (
+    inject(Router).currentNavigation()?.extras.info as CreatedQuoteInfo | undefined
+  )?.createdQuoteId;
+  /** Confirmation shown after a quote was added; cleared by the next reload. */
+  readonly notice = signal('');
 
   protected readonly pageSizeOptions = PAGE_SIZE_OPTIONS;
 
@@ -122,6 +139,7 @@ export class QuotesComponent {
     this.closeDetail();
     this.status.set('loading');
     this.errorMessage.set('');
+    this.notice.set('');
 
     this.quoteService
       .getQuotes(this.page(), this.pageSize())
@@ -131,6 +149,7 @@ export class QuotesComponent {
           this.quotes.set(response.items);
           this.totalCount.set(response.totalCount);
           this.status.set('loaded');
+          this.showCreatedQuote();
         },
         error: (error: HttpErrorResponse | UnexpectedResponseError) => {
           this.quotes.set([]);
@@ -140,6 +159,15 @@ export class QuotesComponent {
           this.status.set('error');
         },
       });
+  }
+
+  /** After the first list response (which gives the total), moves to the page with the new quote. */
+  private showCreatedQuote(): void {
+    if (this.createdQuoteId === undefined) return;
+    const id = this.createdQuoteId;
+    this.createdQuoteId = undefined;
+    this.goToPage(this.totalPages()); // does nothing if there is only one page
+    this.notice.set(`Quote #${id} was added.`);
   }
 
   refresh(): void {
@@ -198,24 +226,4 @@ function describeDetailError(error: unknown, id: number): string {
     return describeError(error); // 500 ProblemDetails, network failure, proxy with backend down
   }
   return `Unexpected error while loading quote #${id}.`;
-}
-
-/**
- * Every error the backend itself produces is RFC 7807 ProblemDetails JSON with a
- * `title` (GlobalExceptionHandler, ValidationProblem). If there is no such body,
- * the response did not come from the API: status 0 (browser network error) or,
- * under `ng serve`, a 500 text/plain answer from the dev proxy when the
- * backend is down.
- */
-function describeError(error: HttpErrorResponse): string {
-  const body: unknown = error.error;
-  const title =
-    typeof body === 'object' && body !== null && 'title' in body && typeof body.title === 'string'
-      ? body.title
-      : null;
-
-  if (title) {
-    return `The Quotes API returned an error (HTTP ${error.status}): ${title}`;
-  }
-  return 'Could not reach the Quotes API. Is the backend running on http://localhost:5013?';
 }
