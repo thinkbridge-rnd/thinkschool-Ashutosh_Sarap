@@ -1,0 +1,123 @@
+.dashboard {
+  max-width: 960px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+  color: #1f2937;
+}
+
+.toolbar,
+.controls,
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.toolbar {
+  justify-content: space-between;
+}
+
+.controls {
+  margin: 1rem 0;
+}
+
+.controls label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+button,
+select {
+  font: inherit;
+  padding: 0.35rem 0.75rem;
+}
+
+.state {
+  padding: 1rem;
+  background: #f3f4f6;
+  border-radius: 6px;
+}
+
+.error {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.summary {
+  color: #4b5563;
+}
+
+.quotes {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.quotes th,
+.quotes td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid #e5e7eb;
+  vertical-align: top;
+}
+
+.quotes td:first-child {
+  width: 4rem;
+  color: #6b7280;
+}
+
+.muted {
+  color: #9ca3af;
+}
+
+.pager {
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.quotes tr.selected td {
+  background: #eff6ff;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.detail {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+
+.detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.detail-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.detail-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1rem;
+  margin: 1rem 0 0;
+}
+
+.detail-fields dt {
+  color: #6b7280;
+}
+
+.detail-fields dd {
+  margin: 0;
+}

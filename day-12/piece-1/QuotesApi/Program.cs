@@ -259,6 +259,7 @@ var telemetry = builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource
         .AddService("QuotesApi"))
     .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
         .AddEntityFrameworkCoreInstrumentation()
         .AddSource("QuotesApi")
         .AddOtlpExporter());

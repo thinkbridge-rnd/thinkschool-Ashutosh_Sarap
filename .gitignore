@@ -12,3 +12,6 @@ day-2/piece4/Quotes.Tests.Integration/bin/Debug/net10.0/.msCoverageSourceRootsMa
 **/CoverageReport/
 
 **/BenchmarkDotNet.Artifacts/
+
+*.cache
+day-1/piece2/QuotesApi/obj/Debug/net10.0/QuotesApi.AssemblyInfoInputs.cache

@@ -38,7 +38,7 @@ Authorization: Bearer {{loginUserA.response.body.$.access_token}}
 Content-Type: application/json
 
 {
-  "name": "Morning reads"
+  "name": "Collection A"
 }
 
 ### Get a collection by ID
@@ -50,7 +50,7 @@ Authorization: Bearer {{loginUserA.response.body.$.access_token}}
 Content-Type: application/json
 
 {
-  "quoteId": 4
+  "quoteId": 122
 }
 
 ### Remove a quote from a collection
@@ -96,7 +96,7 @@ Content-Type: application/json
 
 {
   "author": "User A",
-  "text": "Day 12 task 1 CQRS q3"
+  "text": "quote by user a"
 }
 
 ### Scenario A2: Create a quote without quotes.write → 403 Forbidden
@@ -155,7 +155,7 @@ Content-Type: application/json
 DELETE {{baseUrl}}/api/quotes/{{quoteForUserBDeleteAttempt.response.body.$.id}}
 
 ### Scenario B1: User A deletes their own quote → 204 No Content
-DELETE {{baseUrl}}/api/quotes/{{quoteForUserADelete.response.body.$.id}}
+DELETE {{baseUrl}}/api/quotes/2
 Authorization: Bearer {{loginUserA.response.body.$.access_token}}
 
 ### Scenario B2: User B attempts to delete User A's other quote → 403 Forbidden
