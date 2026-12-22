@@ -344,3 +344,89 @@ Paths in this section are relative to `day-14/piece-1/quotes-dashboard/src/app/`
 - A long author name without spaces makes the list table wider than the page.
 - There is no logout button and no token refresh (not requested). After 15 minutes the user logs in again, and leaving the create form to do that loses the typed text.
 - The Login button stays visible after login, so another user can log in.
+
+---
+
+## Signal Forms Preview – Create Quote Form
+
+Added 2026-12-22. Paths are relative to `day-14/piece-1/quotes-dashboard/src/app/`. Installed version: `@angular/forms` 21.2.28. Signal Forms come from `@angular/forms/signals`, and its type definitions mark the API `@experimental`. No dependency was added and no backend code was changed.
+
+### What was implemented
+A second Create Quote form, built only with Signal Forms, next to the Reactive one. Both use the same service, models, styles, texts and success flow.
+
+| File | Change |
+|---|---|
+| `quotes/create-quote-signal.component.ts` / `.html` | New: the Signal Forms component |
+| `quotes/create-quote-signal.component.spec.ts` | New: 16 tests |
+| `app.routes.ts` | New route `/quotes/new-signal`; the tab titles name each version |
+| `quotes/quotes.component.html` | "Add Quote" became two links: "Create Quote – Reactive Forms" and "Create Quote – Signal Forms" |
+| `app.spec.ts` | One more route case |
+
+`create-quote.component.ts`, `.html` and `.spec.ts` were **not touched**, so the Reactive page's own heading is still "Add Quote". `describeCreateError()` is private there, so the new component has its own copy.
+
+### How it works
+- **Model:** `signal<CreateQuoteRequest>({ author: '', text: '' })`. The form reads and writes this signal, and it is also the request body.
+- **Form:** `form(model, schema, { submission })`. The schema sets the rules for each field: `required`, `pattern(/\S/)` and a custom `validate()` for the length, each with its message.
+- **Template:** `[formRoot]` handles submit and adds `novalidate`. `[formField]` binds an input and sets the native `required`.
+- **State:** `quoteForm.author()` gives `touched()`, `dirty()`, `invalid()` and `errors()` as signals. There is no `pristine()`; pristine is `!dirty()`. As in the Reactive Form, only `touched` decides when an error shows.
+- **Submit:** `[formRoot]` marks all fields as touched, then runs `action` or `onInvalid`. It provides `submitting()` and ignores a submit while one is running.
+
+### API contract
+`POST /api/quotes` with `{ "author", "text" }` and a Bearer token. Returns 201 with `{ "id", "author", "text" }` (`text` can be null in the C# record). Limits from `Quote.cs` and `CreateQuoteRequest`: not blank, author at most 100 and text at most 1000 characters, untrimmed.
+
+### Reactive Forms and Signal Forms compared
+
+| Area | Reactive | Signal |
+|---|---|---|
+| Form setup | `NonNullableFormBuilder.group()`; the form owns the data | `form(model, schema)`; a signal owns the data |
+| State | Properties: `author.touched`, `getRawValue()` | Signals: `author().touched()`, `model()`; work in `computed()` and `effect()` |
+| Validation | Array of `Validators` per control | Rules in a schema function |
+| Error display | Error keys; the template chooses the text | `errors()` with messages, defined next to the rule |
+| Submission | Hand-written guard, `markAllAsTouched()`, `submitting` signal, `subscribe` | Built in; the action must be a Promise, so the Observable needs `firstValueFrom` |
+| Focus first invalid | `viewChild` per input and an if/else | `errorSummary()[0]?.fieldTree().focusBoundControl()` |
+| Size (non-comment TS / HTML lines) | 85 / 81 | 107 / 64 |
+| Maturity | Stable, long established | Experimental; the API can change |
+
+- **Simpler with Signal Forms:** the template, submit handling, focus on the first error, and one typed model for both form and request.
+- **Not simpler:** the TypeScript is longer here, because of the custom length rule, the Promise conversion and the copied error function. For two fields there is no overall saving.
+- **Rough edges:** the two traps below, no Observable submit, and no automatic `aria-invalid` or `aria-describedby`. The production bundle grew from about 81 kB to 90 kB compressed, new page included.
+- **Equivalent?** Yes for the 24 checks that were run on both. One markup difference: native `required` instead of `aria-required`.
+
+### Verification
+- `ng build` succeeds. `ng test`: 94 tests pass in 6 files (77 before).
+- The same Chrome script ran on **both** forms against the real API, using a throwaway database. All 24 checks passed on each:
+  - **State:** starts pristine and untouched; typing makes it dirty; leaving the field makes it touched and shows the error.
+  - **Validation:** empty, blank, 101-character author and 1001-character text are rejected; correcting them removes the errors; no POST is sent while invalid.
+  - **Success:** "Saving…" is shown, three Enters send one POST, the API returns 201, and the new quote is visible in the list.
+  - **Failure:** real 401 when logged out; **simulated** 500 keeps the input and does not show success; retrying without changes then saves the quote.
+  - **axe-core:** no violations on the landing page or in the empty, invalid and server-error states.
+
+### Wrong assumptions caught
+Review of the finished component found no further bug. Two assumptions that the obvious version would make were found by reading the Signal Forms runtime **before** writing the code, then confirmed with a temporary test (since removed):
+
+1. **"The built-in `maxLength()` works like `Validators.maxLength`."** It also sets the native `maxlength` attribute. With that attribute in Chrome, 101 characters were silently cut to 100 and no error appeared, so the user would lose text without knowing. Used instead: `validate()` returning `maxLengthError()`. Checked: 101 and 1001 characters are kept and rejected with a message, and a test asserts that the attribute is absent.
+2. **"Return the API error from the submit action."** The form then counts as invalid until a value changes, so retrying unchanged input did not run the action again (still 1 run; 2 after an edit). Used instead: a separate `errorMessage` signal. Checked: unchanged retry works after 401, 403, 400, 500 and a malformed 201.
+
+### What breaks if the backend contract changes
+The TypeScript types are handwritten copies, so **a backend change alone causes no compile error**. Once `quote.models.ts` is updated, the compiler points to the rest. This was measured by editing a scratch copy:
+
+| Change | At runtime, before the frontend is updated (from reading the code, not run) | Compile errors after updating the interface |
+|---|---|---|
+| `Author` renamed to `AuthorName` | 400 "… is required" although the field is filled in | Signal: model and schema. Reactive: the `createQuote()` call |
+| `Text` renamed to `Content` | Same, for text | Same places (not measured separately) |
+| New required field | Every submit gets a 400, with no input to fix it | Signal: model. Reactive: the `createQuote()` call |
+| Response `id` renamed | The quote is saved, but `assertQuoteResponse` shows "Unexpected response"; retrying creates a duplicate | Both: `quote.id` |
+| Limits changed | Tighter: 400 in the general alert, not on the field. Looser: the form rejects valid input | **None.** Update `AUTHOR_MAX_LENGTH` / `TEXT_MAX_LENGTH` by hand |
+
+A response rename also needs the runtime check in `quote.service.ts` updated: it uses string keys, so the compiler does not flag it.
+
+### Not verified
+- A real screen reader.
+- A token that really expired, a real 403 and a real 500. The 403 and malformed 201 were only unit tested; the 500 was simulated.
+- Browsers other than Chrome.
+
+### Concepts learned
+- In Reactive Forms the form owns the data. In Signal Forms your signal does, and the form is a view on it.
+- A Signal Forms rule can do more than validate: it can also change the native input.
+- A submission error is part of the form's validity, so it can block a retry.
+- Types describe the contract; only the runtime check in the service notices when the API really changes.
