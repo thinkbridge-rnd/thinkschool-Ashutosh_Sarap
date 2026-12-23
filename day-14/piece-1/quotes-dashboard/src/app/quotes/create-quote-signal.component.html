@@ -1,0 +1,64 @@
+<section class="form-page">
+  <h1 #heading tabindex="-1">Create Quote – Signal Forms</h1>
+
+  @if (!loggedIn()) {
+    <p class="login-note" data-testid="login-note">
+      You need to <a routerLink="/login">log in</a> before you can add a quote.
+    </p>
+  }
+
+  <!-- [formRoot] adds novalidate and handles submit. [formField] sets the native `required`. -->
+  <form [formRoot]="quoteForm">
+    @let author = quoteForm.author();
+    @let authorInvalid = author.touched() && author.invalid();
+    <div class="field">
+      <label for="author">Author</label>
+      <p id="author-hint" class="hint">Up to {{ authorMaxLength }} characters.</p>
+      <input
+        id="author"
+        type="text"
+        [formField]="quoteForm.author"
+        autocomplete="off"
+        [attr.aria-invalid]="authorInvalid"
+        [attr.aria-describedby]="authorInvalid ? 'author-error author-hint' : 'author-hint'"
+      />
+      <div class="field-message">
+        @if (authorInvalid) {
+          <p id="author-error" class="field-error">{{ author.errors()[0].message }}</p>
+        }
+      </div>
+    </div>
+
+    @let text = quoteForm.text();
+    @let textInvalid = text.touched() && text.invalid();
+    <div class="field">
+      <label for="text">Text</label>
+      <p id="text-hint" class="hint">Up to {{ textMaxLength }} characters.</p>
+      <textarea
+        id="text"
+        rows="5"
+        [formField]="quoteForm.text"
+        [attr.aria-invalid]="textInvalid"
+        [attr.aria-describedby]="textInvalid ? 'text-error text-hint' : 'text-hint'"
+      ></textarea>
+      <div class="field-message">
+        @if (textInvalid) {
+          <p id="text-error" class="field-error">{{ text.errors()[0].message }}</p>
+        }
+      </div>
+    </div>
+
+    @if (errorMessage()) {
+      <p class="form-error" role="alert" data-testid="form-error">{{ errorMessage() }}</p>
+    }
+
+    <div class="form-actions">
+      <!-- aria-disabled, not disabled: disabling the focused button would drop keyboard focus.
+           The form itself ignores repeat submissions. -->
+      <button type="submit" [attr.aria-disabled]="quoteForm().submitting()">
+        {{ quoteForm().submitting() ? 'Saving…' : 'Add Quote' }}
+      </button>
+      <a routerLink="/">Back to quotes</a>
+    </div>
+  </form>
+</section>
