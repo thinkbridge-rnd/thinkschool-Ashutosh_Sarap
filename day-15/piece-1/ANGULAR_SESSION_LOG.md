@@ -430,3 +430,143 @@ A response rename also needs the runtime check in `quote.service.ts` updated: it
 - A Signal Forms rule can do more than validate: it can also change the native input.
 - A submission error is part of the form's validity, so it can block a retry.
 - Types describe the contract; only the runtime check in the service notices when the API really changes.
+
+---
+
+# Day 15 — HttpClient and Functional Interceptors
+
+Added 2026-12-23. Frontend paths are relative to `day-15/piece-1/quotes-dashboard/src/app/`. No dependency was added and no backend production code was changed.
+
+## A. Objective
+Handle HTTP concerns in one place instead of in every component: attach the token, retry safe requests, and turn every failure into one typed error with a text that can be shown to the user. The backend contract was pinned with tests before any frontend code was written.
+
+## B. Existing architecture
+- Already there and kept: standalone components, signals, `inject()`, `provideHttpClient(withFetch(), ...)`, `authInterceptor` with its `REQUIRES_AUTH` opt-in, the runtime shape checks in `QuoteService`, and the loading/error/empty/success `viewState` of the list.
+- Missing: retry, a typed error, and contract tests on the raw JSON. The existing backend tests deserialize into the C# DTOs, which ignores case and follows C# renames, so they cannot notice a renamed JSON property.
+
+## C. Backend contract (verified by `Quotes.Tests.Integration/ApiContractTests.cs`)
+
+| What | Actual behaviour |
+|---|---|
+| Endpoint | `GET /api/quotes?page=N&size=N`, public. Defaults: `page=1`, `size=10` |
+| 200 | `{ "items": [{ "id", "author", "text" }], "page", "size", "totalCount" }`. `items` is `[]` when there are no quotes |
+| Validation | `page` at least 1; `size` 1 to 100; offset `(page-1)*size` at most Int32.MaxValue |
+| 400 | `application/problem+json`: `{ "type", "title": "One or more validation errors occurred.", "status": 400, "errors": { "size": ["Size must be between 1 and 100."] }, "traceId" }`. No `detail` |
+| 400 for `page=abc` | **Empty body.** A 400 is not always a ProblemDetails |
+| 500 | `type`, `title` "An unexpected error occurred.", `status`, `detail`, `instance`. The Content-Type is **`application/json`**, not `application/problem+json`: `WriteAsJsonAsync` replaces the type that `GlobalExceptionHandler` sets |
+| Login 200 | `access_token`, `refresh_token`, `expires_in` (900), `refresh_token_expires_in` (604800) |
+| Login 401 | Empty body |
+
+Section 1 of this log says that errors are `application/problem+json`. That is not true for the 500.
+
+## D. Implementation
+
+**Registration and order** (`http-interceptors.ts`, used by `app.config.ts` and by the specs)
+
+```
+request   →  apiError  →  retry  →  auth  →  backend
+response  ←  apiError  ←  retry  ←  auth  ←  backend
+```
+- `apiError` is outermost, so it maps only the final error. The other two still see the raw `HttpErrorResponse`.
+- `retry` is outside `auth`, so each attempt reads the current token.
+
+**Authentication** (`auth/auth.interceptor.ts`, extended). Still only for requests marked `REQUIRES_AUTH`. New: it keeps an `Authorization` header set by the caller, and it sends the token only to URLs under `API_BASE_URL`, compared as resolved URLs. No token means no header.
+
+**Retry** (`retry.interceptor.ts`). GET only, for status 0, 500, 502, 503 and 504.
+- 500 is included because `GlobalExceptionHandler` reports every exception that way, also a short database outage. The cost: a permanent bug is requested three times.
+- Two retries, waiting at most 500 ms and then 1000 ms, so the user waits at most 1.5 s longer.
+- Jitter: the wait is random between half and all of that, so clients do not all retry at the same moment.
+- Unsubscribing (leaving the page, choosing another quote) also cancels a pending wait.
+
+**Typed error** (`api-error.ts`, `api-error.interceptor.ts`). `ApiError` has `message` (safe to show), `status` (0 = no response), `title`, `validationErrors` (field to messages) and `cause` (the original error).
+- ProblemDetails is recognised by its shape, because of the 500 Content-Type above.
+- 400 shows the backend's validation messages. A 5xx never shows backend text.
+- A 5xx **without** a title says "The server is not available right now" instead of "Something went wrong on the server": the backend's own 500 always has a title, so something else answered, such as the `ng serve` proxy while the backend is down.
+
+**QuoteService and UI.** `QuoteService` did not need changes. The components no longer inspect HTTP bodies; they use `describeError()` and keep their specific texts (wrong password, quote not saved, quote not found). The list stays in the loading state during retries. No template changed.
+
+## E. Verification log
+
+| Suite | Result |
+|---|---|
+| `ApiContractTests` (new, run before the frontend work and again at the end) | 12 passed |
+| Existing `Quotes.Tests.Integration` tests | 11 passed |
+| Angular (`ng test`), 94 before | **147 passed**, 9 files |
+| of which new: auth interceptor 10, retry 21, error mapping 18, quotes page 4 | |
+| `ng build` | succeeds |
+| `Tests.Domain` | 6 passed |
+| `Quotes.Tests.Unit` | 59 passed, **4 failed** (old, see Known gaps) |
+| `QuotesApi.Tests` | 101 passed, **1 failed** (old, see Known gaps) |
+
+**Headless Chrome against the real backend**, on a throwaway database (since dropped). 16 checks passed:
+- **Empty:** a really empty database shows "No quotes found."
+- **Login:** real 401 for a wrong password, then a real login.
+- **Success:** a quote created through the form is listed. That POST was the only request with an `Authorization` header.
+- **Validation:** a real 400 for `size=101` shows "Size must be between 1 and 100.", is not retried, and choosing a valid size recovers. The page offers only valid sizes, so the script changed an `<option>` value to get there.
+- **500:** a real one from `GlobalExceptionHandler`, with the database taken offline: 3 attempts, then the friendly text.
+- **Offline and backend stopped:** 3 attempts each, then their own texts. "Try again" recovers.
+- **Retry:** one **simulated** 503, then success with no error shown. Leaving the page during the wait stopped the retries.
+
+## F. Bugs caught and fixed
+Both were in the first version of this work. Each test failed first and passed after the fix.
+
+**1. No token when the API is at the root of its host**
+```ts
+target.pathname.startsWith(`${api.pathname}/`)      // before
+const apiPath = api.pathname.endsWith('/') ? api.pathname : `${api.pathname}/`;   // after
+```
+- **Why wrong:** for `https://api.example.com` the pathname is `/`, so it looked for `//` and never matched. Every create request would have failed with a 401. With the default `/api` it worked, so it would only have shown up in another environment.
+- **Test:** `works with the absolute API base URL https://api.example.com` in `auth/auth.interceptor.spec.ts`.
+
+**2. A retry repeated the old token**
+```ts
+return next(req).pipe(retry(...))                   // before
+return defer(() => next(req)).pipe(retry(...))      // after
+```
+- **Why wrong:** the comment said that every attempt reads the current token. But `retry` only subscribes again to the same Observable, so `authInterceptor` ran once. No GET needs a token today, so it had no visible effect yet.
+- **Test:** `reads the token again for each attempt` in `retry.interceptor.spec.ts`.
+
+## G. API contract change impact
+
+| Change | What breaks |
+|---|---|
+| `items` renamed | The list shows "Unexpected response…" (`assertPagedQuotesResponse`). Not a blank page |
+| `text` renamed to `content` | The same for the list and details. Creating a quote gets a 400, because the backend no longer finds `text` |
+| `page`, `size` or `totalCount` renamed or not a number | The same error for the whole list. Without the check, the page count would be NaN |
+| Validation `errors` changes | A 400 falls back to `detail`, then to "Please check your input and try again." The user no longer sees what is wrong |
+| `title` removed from the 500 | It is reported as "not available" instead of "something went wrong" |
+| Login fields renamed | Login fails with "Unexpected response…" and nothing is stored |
+
+None of these is a TypeScript compile error. `ApiContractTests` now fails on the backend side for the list, validation, 500 and login fields.
+
+## H. Important concepts learned
+- **HttpClient** returns cold Observables: nothing is sent until someone subscribes, and unsubscribing aborts the request.
+- **Interceptors** wrap each other like layers, so the order is part of the behaviour.
+- **Idempotency:** repeating a GET changes nothing. A POST may have been saved although its response was lost, so repeating it can create a duplicate.
+- **Exponential backoff** gives a struggling server more time after each failure. **Jitter** spreads the clients out.
+- **ProblemDetails** is a standard JSON format for errors. **ValidationProblemDetails** adds `errors` per field. A client must still handle bodies that are neither.
+- **Typed errors** let components decide by `status` instead of reading JSON.
+- **`retry` resubscribes; it does not call the function again.** `defer` does.
+
+## I. Files changed
+
+| File | Purpose |
+|---|---|
+| `Quotes.Tests.Integration/ApiContractTests.cs` | New: contract tests |
+| `Quotes.Tests.Integration/README.md` | Test count and a note on the new file |
+| `http-interceptors.ts` | New: the interceptors in order |
+| `retry.interceptor.ts` / `.spec.ts` | New: retry with backoff and jitter |
+| `api-error.interceptor.ts`, `api-error.spec.ts` | New: maps failures to `ApiError` |
+| `api-error.ts` | `ApiError` and `toApiError()`; replaces `describeValidationErrors()` |
+| `auth/auth.interceptor.ts` / `.spec.ts` (new) | Origin check, keeps an existing header |
+| `app.config.ts` | Registers the list |
+| `auth/login.component.ts`, `quotes/quotes.component.ts`, `quotes/create-quote*.component.ts` | Use `ApiError` |
+| Existing specs | Run with the real interceptors; error texts updated |
+
+## Known gaps
+- **Old .NET test failures**, not caused by this work and left alone:
+  - 4 in `Quotes.Tests.Unit/Models/QuoteTests.cs` expect "between 1 and 200 characters"; the limit is now 100.
+  - `Entra_IdToken_Returns401` in `QuotesApi.Tests` expects a 401 from `GET /api/quotes/1`; that endpoint no longer requires login, so it answers 404.
+- **No token refresh.** `POST /api/auth/refresh` exists, but the app drops `refresh_token` and does not use `expires_in`. After 15 minutes the user logs in again.
+- **`validationErrors` per field is available but not shown next to the inputs.** The forms show the messages in their general alert.
+- Not tested: a token that really expired, browsers other than Chrome, and a screen reader.

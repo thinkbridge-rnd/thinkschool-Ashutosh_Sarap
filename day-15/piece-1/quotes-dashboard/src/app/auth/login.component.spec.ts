@@ -3,8 +3,8 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 
+import { httpInterceptors } from '../http-interceptors';
 import { QuoteService } from '../quotes/quote.service';
-import { authInterceptor } from './auth.interceptor';
 import { LoginResponse } from './auth.models';
 import { AuthService } from './auth.service';
 import { LoginComponent } from './login.component';
@@ -24,7 +24,7 @@ describe('login', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClient(withInterceptors(httpInterceptors)),
         provideHttpClientTesting(),
         provideRouter([]),
       ],
@@ -124,7 +124,7 @@ describe('login', () => {
 
     it.each([
       [401, 'Incorrect email or password.'],
-      [500, 'Could not reach the Quotes API'],
+      [500, 'The server is not available right now.'],
     ])('shows an error and can be retried after HTTP %i', async (status, message) => {
       const { fixture, el, submit } = await render();
       await submit('user@example.com', 'wrong');

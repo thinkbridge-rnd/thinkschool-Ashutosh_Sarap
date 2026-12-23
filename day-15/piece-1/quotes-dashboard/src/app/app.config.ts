@@ -7,7 +7,7 @@ import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/
 import { provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
-import { authInterceptor } from './auth/auth.interceptor';
+import { httpInterceptors } from './http-interceptors';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -17,7 +17,7 @@ export const appConfig: ApplicationConfig = {
     provideZonelessChangeDetection(),
     provideRouter(routes),
     // HttpClient for the services; withFetch() uses the browser fetch API.
-    // authInterceptor adds the Bearer token, only to requests marked REQUIRES_AUTH.
-    provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
+    // See http-interceptors.ts for what each interceptor does and why they are in this order.
+    provideHttpClient(withFetch(), withInterceptors(httpInterceptors)),
   ],
 };

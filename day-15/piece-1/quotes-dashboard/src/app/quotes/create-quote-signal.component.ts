@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
@@ -23,7 +22,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
-import { UnexpectedResponseError, describeError, describeValidationErrors } from '../api-error';
+import { ApiError, describeError } from '../api-error';
 import { AuthService } from '../auth/auth.service';
 import {
   AUTHOR_MAX_LENGTH,
@@ -123,12 +122,12 @@ function quoteTextRules(path: SchemaPath<string>, name: string, max: number): vo
 
 /** Same texts as in CreateQuoteComponent, which keeps its copy private and is left unchanged. */
 function describeCreateError(error: unknown): string {
-  if (error instanceof UnexpectedResponseError) return error.message;
-  if (!(error instanceof HttpErrorResponse)) return 'Unexpected error while saving the quote.';
-  // 401 and 403 come with an empty body, so describeError() would say "could not reach".
-  if (error.status === 401) {
+  // More specific than the general texts: they also tell the user what happened to the quote.
+  if (error instanceof ApiError && error.status === 401) {
     return 'The quote was not saved: you are not logged in, or your session has expired.';
   }
-  if (error.status === 403) return 'Your account is not allowed to add quotes.';
-  return describeValidationErrors(error) ?? describeError(error);
+  if (error instanceof ApiError && error.status === 403) {
+    return 'Your account is not allowed to add quotes.';
+  }
+  return describeError(error);
 }

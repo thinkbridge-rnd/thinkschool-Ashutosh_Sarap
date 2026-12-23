@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { UnexpectedResponseError } from '../api-error';
+import { ApiError, UnexpectedResponseError } from '../api-error';
+import { httpInterceptors } from '../http-interceptors';
 import { QuoteService } from './quote.service';
 import { PagedQuotesResponse, QuoteResponse } from './quote.models';
 
@@ -12,7 +13,7 @@ describe('QuoteService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(withInterceptors(httpInterceptors)), provideHttpClientTesting()],
     });
     service = TestBed.inject(QuoteService);
     http = TestBed.inject(HttpTestingController);
@@ -80,8 +81,8 @@ describe('QuoteService', () => {
       http.expectOne('/api/quotes/999999').flush(null, { status: 404, statusText: 'Not Found' });
 
       expect(nexted).toBe(false);
-      expect(error).toBeInstanceOf(HttpErrorResponse);
-      expect((error as HttpErrorResponse).status).toBe(404);
+      expect(error).toBeInstanceOf(ApiError);
+      expect((error as ApiError).status).toBe(404);
     });
 
     const invalid: [string, object][] = [

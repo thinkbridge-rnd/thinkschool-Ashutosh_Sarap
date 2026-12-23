@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
@@ -13,7 +12,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
-import { UnexpectedResponseError, describeError } from '../api-error';
+import { ApiError, describeError } from '../api-error';
 import { AuthService } from './auth.service';
 
 @Component({
@@ -63,7 +62,7 @@ export class LoginComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => void this.router.navigateByUrl('/'),
-        error: (error: HttpErrorResponse | UnexpectedResponseError) => {
+        error: (error: unknown) => {
           this.errorMessage.set(describeLoginError(error));
           this.submitting.set(false);
         },
@@ -71,9 +70,8 @@ export class LoginComponent {
   }
 }
 
-function describeLoginError(error: HttpErrorResponse | UnexpectedResponseError): string {
-  if (error instanceof UnexpectedResponseError) return error.message;
+function describeLoginError(error: unknown): string {
   // The API gives the same empty 401 for an unknown email and a wrong password, on purpose.
-  if (error.status === 401) return 'Incorrect email or password.';
+  if (error instanceof ApiError && error.status === 401) return 'Incorrect email or password.';
   return describeError(error);
 }

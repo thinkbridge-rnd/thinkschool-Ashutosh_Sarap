@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { routes } from '../app.routes';
+import { httpInterceptors } from '../http-interceptors';
 import { CreateQuoteSignalComponent } from './create-quote-signal.component';
 
 type FieldId = 'author' | 'text';
@@ -18,7 +19,11 @@ describe('CreateQuoteSignalComponent', () => {
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+      providers: [
+        provideHttpClient(withInterceptors(httpInterceptors)),
+        provideHttpClientTesting(),
+        provideRouter(routes),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
@@ -114,7 +119,7 @@ describe('CreateQuoteSignalComponent', () => {
       { title: 'T', errors: { Author: ['Bad author.'], Text: ['Bad text.'] } },
       'Bad author. Bad text.',
     ],
-    [500, { title: 'An unexpected error occurred.' }, 'An unexpected error occurred.'],
+    [500, { title: 'An unexpected error occurred.' }, 'Something went wrong on the server.'],
     [201, { id: 1, author: 'A', content: 'T' }, 'Unexpected response from the Quotes API'],
   ])(
     'shows HTTP %i errors, keeps the input and can retry unchanged',

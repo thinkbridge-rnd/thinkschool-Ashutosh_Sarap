@@ -1,11 +1,10 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { EMPTY, Subject, catchError, map, of, switchMap } from 'rxjs';
 
-import { UnexpectedResponseError, describeError } from '../api-error';
+import { ApiError, describeError } from '../api-error';
 import { AuthService } from '../auth/auth.service';
 import { CreatedQuoteInfo, QuoteReadModel, QuoteResponse } from './quote.models';
 import { QuoteService } from './quote.service';
@@ -151,11 +150,9 @@ export class QuotesComponent {
           this.status.set('loaded');
           this.showCreatedQuote();
         },
-        error: (error: HttpErrorResponse | UnexpectedResponseError) => {
+        error: (error: unknown) => {
           this.quotes.set([]);
-          this.errorMessage.set(
-            error instanceof UnexpectedResponseError ? error.message : describeError(error),
-          );
+          this.errorMessage.set(describeError(error));
           this.status.set('error');
         },
       });
@@ -205,25 +202,14 @@ export class QuotesComponent {
   }
 }
 
-/**
- * Error text for the detail panel. Status codes are checked first because the
- * real backend answers 404 with an EMPTY body (TypedResults.NotFound()), which
- * describeError() would otherwise report as "could not reach the API".
- */
+/** Error text for the detail panel: like describeError(), but it names the quote where that helps. */
 function describeDetailError(error: unknown, id: number): string {
-  if (error instanceof UnexpectedResponseError) {
-    return error.message;
+  if (error instanceof ApiError && error.status === 404) {
+    return `Quote #${id} was not found. It may have been deleted.`;
   }
-  if (error instanceof HttpErrorResponse) {
-    if (error.status === 404) {
-      return `Quote #${id} was not found. It may have been deleted.`;
-    }
-    // Observed for real: a backend build with .RequireAuthorization("EntraUser") on this
-    // route answers 401 with an empty body; without this branch it would read as "unreachable".
-    if (error.status === 401 || error.status === 403) {
-      return `Not authorized to view quote #${id} (HTTP ${error.status}). The API requires sign-in for quote details.`;
-    }
-    return describeError(error); // 500 ProblemDetails, network failure, proxy with backend down
+  // Observed for real: a backend build with .RequireAuthorization("EntraUser") on this route.
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+    return `Not authorized to view quote #${id} (HTTP ${error.status}). The API requires sign-in for quote details.`;
   }
-  return `Unexpected error while loading quote #${id}.`;
+  return describeError(error);
 }

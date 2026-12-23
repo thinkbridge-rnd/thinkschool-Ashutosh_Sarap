@@ -1,11 +1,12 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { routes } from '../app.routes';
+import { httpInterceptors } from '../http-interceptors';
 import { CreateQuoteComponent } from './create-quote.component';
 
 describe('CreateQuoteComponent', () => {
@@ -16,7 +17,11 @@ describe('CreateQuoteComponent', () => {
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+      providers: [
+        provideHttpClient(withInterceptors(httpInterceptors)),
+        provideHttpClientTesting(),
+        provideRouter(routes),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
@@ -70,7 +75,7 @@ describe('CreateQuoteComponent', () => {
       'Bad author. Bad text.',
     ],
     [400, { title: 'T', detail: 'OwnerId is required.' }, 'OwnerId is required.'],
-    [500, { title: 'An unexpected error occurred.' }, 'An unexpected error occurred.'],
+    [500, { title: 'An unexpected error occurred.' }, 'Something went wrong on the server.'],
   ])('shows HTTP %i errors and keeps the input', async (status, body, message) => {
     await submit('A', 'T');
     http.expectOne('/api/quotes').flush(body, { status, statusText: 'x' });

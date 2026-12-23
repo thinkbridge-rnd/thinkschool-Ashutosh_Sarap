@@ -1,10 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 
 import { Observable, Subject, of } from 'rxjs';
 
+import { httpInterceptors } from '../http-interceptors';
+import { BASE_DELAY_MS, MAX_RETRIES } from '../retry.interceptor';
 import { QuotesComponent } from './quotes.component';
 import { PagedQuotesResponse, QuoteReadModel, QuoteResponse } from './quote.models';
 import { QuoteService } from './quote.service';
@@ -30,9 +36,15 @@ describe('QuotesComponent', () => {
   const byTestId = (id: string) => el.querySelector(`[data-testid="${id}"]`);
 
   beforeEach(() => {
+    // Only the timer RxJS uses for the retry waits; Angular's own scheduling stays real.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     TestBed.configureTestingModule({
       imports: [QuotesComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(withInterceptors(httpInterceptors)),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(QuotesComponent);
@@ -40,11 +52,23 @@ describe('QuotesComponent', () => {
     el = fixture.nativeElement as HTMLElement;
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
 
   /** Answers the pending request and lets zoneless change detection render. */
   async function respond(body: PagedQuotesResponse): Promise<void> {
     http.expectOne(isQuotesRequest).flush(body);
+    await fixture.whenStable();
+  }
+
+  /** Fails the first attempt and every retry of a GET. */
+  async function failAllAttempts(url: string, fail: (req: TestRequest) => void): Promise<void> {
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      fail(http.expectOne((r) => r.url === url));
+      vi.advanceTimersByTime(BASE_DELAY_MS * 2 ** attempt);
+    }
     await fixture.whenStable();
   }
 
@@ -86,30 +110,78 @@ describe('QuotesComponent', () => {
   });
 
   it('shows the error state when the request fails', async () => {
-    http
-      .expectOne(isQuotesRequest)
-      .flush({ title: 'An unexpected error occurred.' }, { status: 500, statusText: 'Server Error' });
-    await fixture.whenStable();
+    await failAllAttempts('/api/quotes', (req) =>
+      req.flush({ title: 'An unexpected error occurred.' }, { status: 500, statusText: 'x' }),
+    );
 
     expect(component.viewState()).toBe('error');
-    expect(byTestId('error')?.textContent).toContain('HTTP 500');
-    expect(byTestId('error')?.textContent).toContain('An unexpected error occurred.');
+    expect(byTestId('loading')).toBeNull();
+    expect(byTestId('error')?.textContent).toContain('Something went wrong on the server.');
     expect(rows().length).toBe(0);
   });
 
-  it('reports "cannot reach" when the dev proxy answers 500 with no ProblemDetails (backend down)', async () => {
-    // Observed for real: with the backend stopped, `ng serve`'s proxy returns 500 text/plain, empty body.
-    http.expectOne(isQuotesRequest).flush('', { status: 500, statusText: 'Internal Server Error' });
+  it('stays in the loading state while a failed request is retried, then shows the quotes', async () => {
+    http.expectOne(isQuotesRequest).flush(null, { status: 503, statusText: 'x' });
     await fixture.whenStable();
+    expect(byTestId('loading')).not.toBeNull();
+    expect(byTestId('error')).toBeNull();
 
-    expect(component.viewState()).toBe('error');
-    expect(byTestId('error')?.textContent).toContain('Could not reach the Quotes API');
+    vi.advanceTimersByTime(BASE_DELAY_MS);
+    await respond(page(QUOTES));
+    expect(rows().length).toBe(3);
   });
 
-  it('shows a "cannot reach" message on a network failure (status 0)', async () => {
-    http.expectOne(isQuotesRequest).error(new ProgressEvent('error'));
+  it('leaving the page during the wait before a retry cancels it', () => {
+    http.expectOne(isQuotesRequest).flush(null, { status: 503, statusText: 'x' });
+    fixture.destroy();
+    vi.advanceTimersByTime(60_000);
+    http.expectNone(isQuotesRequest);
+  });
+
+  it('shows the validation message of a 400, and a valid page size recovers', async () => {
+    await respond(page(QUOTES));
+    component.changePageSize(101); // the page only offers valid sizes, so go around the select
+    // Real answer to GET /api/quotes?page=1&size=101, pinned by ApiContractTests.cs.
+    http.expectOne('/api/quotes?page=1&size=101').flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+        title: 'One or more validation errors occurred.',
+        status: 400,
+        errors: { size: ['Size must be between 1 and 100.'] },
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
     await fixture.whenStable();
-    expect(byTestId('error')?.textContent).toContain('Could not reach the Quotes API');
+    expect(byTestId('error')?.querySelector('p')?.textContent).toBe(
+      'Size must be between 1 and 100.',
+    );
+
+    component.changePageSize(20);
+    await respond(page(QUOTES));
+    expect(byTestId('error')).toBeNull();
+    expect(rows().length).toBe(3);
+  });
+
+  it('"Try again" after an error loads the quotes', async () => {
+    http.expectOne(isQuotesRequest).flush(null, { status: 404, statusText: 'x' });
+    await fixture.whenStable();
+    byTestId('error')!.querySelector('button')!.click();
+    await respond(page(QUOTES));
+    expect(byTestId('error')).toBeNull();
+    expect(rows().length).toBe(3);
+  });
+
+  it('reports "not available" when the dev proxy answers 500 with no ProblemDetails (backend down)', async () => {
+    // Observed for real: with the backend stopped, `ng serve`'s proxy returns 500 text/plain, empty body.
+    await failAllAttempts('/api/quotes', (req) => req.flush('', { status: 500, statusText: 'x' }));
+
+    expect(component.viewState()).toBe('error');
+    expect(byTestId('error')?.textContent).toContain('The server is not available right now.');
+  });
+
+  it('shows an "unable to connect" message on a network failure (status 0)', async () => {
+    await failAllAttempts('/api/quotes', (req) => req.error(new ProgressEvent('error')));
+    expect(byTestId('error')?.textContent).toContain('Unable to connect to the server.');
   });
 
   it('shows the error state (not a crash) when a 2xx response breaks the contract', async () => {
@@ -264,25 +336,24 @@ describe('QuotesComponent', () => {
       expect(detailText('detail-error')).toContain('Not authorized to view quote #1 (HTTP 401)');
     });
 
-    it('500 shows the ProblemDetails title from the backend', async () => {
+    it('500 shows a friendly text, not the one from the backend', async () => {
       component.selectQuote(1);
-      http
-        .expectOne(detailUrl(1))
-        .flush({ title: 'An unexpected error occurred.', status: 500 }, { status: 500, statusText: 'Server Error' });
-      await fixture.whenStable();
+      await failAllAttempts(detailUrl(1), (req) =>
+        req.flush({ title: 'An unexpected error occurred.' }, { status: 500, statusText: 'x' }),
+      );
 
       expect(component.detailStatus()).toBe('error');
-      expect(detailText('detail-error')).toContain('HTTP 500');
-      expect(detailText('detail-error')).toContain('An unexpected error occurred.');
+      expect(detailText('detail-error')).toBe(
+        'Something went wrong on the server. Please try again later.',
+      );
     });
 
-    it('network failure shows "could not reach the API"', async () => {
+    it('network failure shows "unable to connect"', async () => {
       component.selectQuote(1);
-      http.expectOne(detailUrl(1)).error(new ProgressEvent('error'));
-      await fixture.whenStable();
+      await failAllAttempts(detailUrl(1), (req) => req.error(new ProgressEvent('error')));
 
       expect(component.detailStatus()).toBe('error');
-      expect(detailText('detail-error')).toContain('Could not reach the Quotes API');
+      expect(detailText('detail-error')).toContain('Unable to connect to the server.');
     });
 
     it('an invalid response body shows "unexpected response" instead of bad data', async () => {

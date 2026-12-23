@@ -1,6 +1,6 @@
 # Quotes.Tests.Integration
 
-11 integration tests that run the **real** Quotes API in memory and talk to it over HTTP.
+23 integration tests that run the **real** Quotes API in memory and talk to it over HTTP.
 
 ## 1. What "integration test" means here
 
@@ -68,7 +68,9 @@ using var client = factory.CreateClient();                                      
 
 So no data is shared between tests and order doesn't matter. Because the classes share one collection, xUnit runs them **one after another** rather than in parallel. For example, the pagination test expects `totalCount = 3`, and that's always true because its database holds only its own three quotes.
 
-## 6. The 11 tests
+## 6. The tests
+
+The table lists the first 11. The other 12 are in `ApiContractTests.cs`: they pin the raw JSON (property names, 400 and 500 bodies, login fields) that the Angular app depends on.
 
 | # | Test | File | Proves |
 |---|---|---|---|

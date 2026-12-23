@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
@@ -13,7 +12,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
-import { UnexpectedResponseError, describeError, describeValidationErrors } from '../api-error';
+import { ApiError, describeError } from '../api-error';
 import { AuthService } from '../auth/auth.service';
 import { AUTHOR_MAX_LENGTH, CreatedQuoteInfo, TEXT_MAX_LENGTH } from './quote.models';
 import { QuoteService } from './quote.service';
@@ -85,7 +84,7 @@ export class CreateQuoteComponent {
           const info: CreatedQuoteInfo = { createdQuoteId: quote.id };
           void this.router.navigateByUrl('/', { info });
         },
-        error: (error: HttpErrorResponse | UnexpectedResponseError) => {
+        error: (error: unknown) => {
           this.errorMessage.set(describeCreateError(error));
           this.submitting.set(false);
         },
@@ -93,12 +92,13 @@ export class CreateQuoteComponent {
   }
 }
 
-function describeCreateError(error: HttpErrorResponse | UnexpectedResponseError): string {
-  if (error instanceof UnexpectedResponseError) return error.message;
-  // 401 and 403 come with an empty body, so describeError() would say "could not reach".
-  if (error.status === 401) {
+function describeCreateError(error: unknown): string {
+  // More specific than the general texts: they also tell the user what happened to the quote.
+  if (error instanceof ApiError && error.status === 401) {
     return 'The quote was not saved: you are not logged in, or your session has expired.';
   }
-  if (error.status === 403) return 'Your account is not allowed to add quotes.';
-  return describeValidationErrors(error) ?? describeError(error);
+  if (error instanceof ApiError && error.status === 403) {
+    return 'Your account is not allowed to add quotes.';
+  }
+  return describeError(error);
 }
