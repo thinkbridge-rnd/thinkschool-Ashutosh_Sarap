@@ -1,12 +1,6 @@
 <section class="form-page">
   <h1 #heading tabindex="-1">Add Quote</h1>
 
-  @if (!loggedIn()) {
-    <p class="login-note" data-testid="login-note">
-      You need to <a routerLink="/login">log in</a> before you can add a quote.
-    </p>
-  }
-
   <form [formGroup]="form" (ngSubmit)="submit()">
     @let author = form.controls.author;
     @let authorInvalid = author.touched && author.invalid;

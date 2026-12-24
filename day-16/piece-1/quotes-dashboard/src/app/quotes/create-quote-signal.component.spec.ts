@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { routes } from '../app.routes';
+import { AuthService } from '../auth/auth.service';
 import { httpInterceptors } from '../http-interceptors';
 import { CreateQuoteSignalComponent } from './create-quote-signal.component';
 
@@ -26,6 +27,7 @@ describe('CreateQuoteSignalComponent', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(AuthService), 'accessToken').mockReturnValue('access-1'); // for authGuard
     harness = await RouterTestingHarness.create();
     component = await harness.navigateByUrl('/quotes/new-signal', CreateQuoteSignalComponent);
     el = harness.fixture.nativeElement as HTMLElement;

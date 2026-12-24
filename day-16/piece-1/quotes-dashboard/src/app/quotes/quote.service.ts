@@ -22,10 +22,12 @@ export class QuoteService {
       .pipe(map(assertPagedQuotesResponse));
   }
 
-  /** GET /api/quotes/{id} — 200 with a bare QuoteResponse, or 404 with an empty body. */
+  /** GET /api/quotes/{id} (login required): 200 with a bare QuoteResponse, or 401/404 with an empty body. */
   getQuote(id: number): Observable<QuoteResponse> {
     return this.http
-      .get<unknown>(`${this.baseUrl}/quotes/${id}`)
+      .get<unknown>(`${this.baseUrl}/quotes/${id}`, {
+        context: new HttpContext().set(REQUIRES_AUTH, true),
+      })
       .pipe(map(assertQuoteResponse));
   }
 

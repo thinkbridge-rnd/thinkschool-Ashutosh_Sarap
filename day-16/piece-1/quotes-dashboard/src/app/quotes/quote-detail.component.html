@@ -1,0 +1,55 @@
+<section class="dashboard">
+  <header class="toolbar">
+    <h1 #heading tabindex="-1">Quote details</h1>
+    <div class="toolbar-actions">
+      <a class="button" routerLink="/quotes">Back to quotes</a>
+    </div>
+  </header>
+
+  <div aria-live="polite">
+    @let current = state();
+    @switch (current.kind) {
+      @case ('loading') {
+        <p class="state" data-testid="loading">Loading quote #{{ current.id }}…</p>
+      }
+      @case ('loaded') {
+        <dl class="detail-fields" data-testid="loaded">
+          <dt>ID</dt>
+          <dd data-testid="id">{{ current.quote.id }}</dd>
+          <dt>Author</dt>
+          <dd data-testid="author">{{ current.quote.author }}</dd>
+          <dt>Text</dt>
+          <dd data-testid="text">
+            @if (current.quote.text) {
+              {{ current.quote.text }}
+            } @else {
+              <em class="muted">(no text)</em>
+            }
+          </dd>
+        </dl>
+      }
+      @case ('invalid') {
+        <p class="state error" data-testid="invalid">
+          This is not a valid quote address. A quote ID is a whole number greater than zero.
+        </p>
+      }
+      @case ('notFound') {
+        <p class="state error" data-testid="not-found">
+          Quote #{{ current.id }} was not found. It may have been deleted.
+        </p>
+      }
+      @case ('signedOut') {
+        <div class="state error" data-testid="signed-out">
+          <p>{{ current.message }}</p>
+          <a routerLink="/login" [queryParams]="{ returnUrl: '/quotes/' + current.id }">Log in</a>
+        </div>
+      }
+      @case ('error') {
+        <div class="state error" data-testid="error">
+          <p>{{ current.message }}</p>
+          <button type="button" (click)="retry()">Try again</button>
+        </div>
+      }
+    }
+  </div>
+</section>

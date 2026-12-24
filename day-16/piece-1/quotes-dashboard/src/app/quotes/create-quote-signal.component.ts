@@ -23,7 +23,6 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiError, describeError } from '../api-error';
-import { AuthService } from '../auth/auth.service';
 import {
   AUTHOR_MAX_LENGTH,
   CreateQuoteRequest,
@@ -41,7 +40,6 @@ import { QuoteService } from './quote.service';
 })
 export class CreateQuoteSignalComponent {
   private readonly quoteService = inject(QuoteService);
-  private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -50,7 +48,6 @@ export class CreateQuoteSignalComponent {
 
   protected readonly authorMaxLength = AUTHOR_MAX_LENGTH;
   protected readonly textMaxLength = TEXT_MAX_LENGTH;
-  protected readonly loggedIn = () => this.auth.accessToken() !== null;
 
   /** The form's data. The form reads and writes this signal; it is also the request body. */
   readonly model = signal<CreateQuoteRequest>({ author: '', text: '' });

@@ -41,7 +41,7 @@ describe('login', () => {
       http.expectOne('/api/auth/login').flush(TOKENS);
     };
 
-    it('sends the token when creating a quote, but not on public requests', () => {
+    it('sends the token to protected endpoints, but not on public requests', () => {
       login();
       const quotes = TestBed.inject(QuoteService);
 
@@ -52,8 +52,11 @@ describe('login', () => {
       expect(create.request.headers.get('Authorization')).toBe('Bearer access-1');
       create.flush({ id: 1, author: 'A', text: 'T' });
 
-      quotes.getQuotes(1, 10).subscribe();
       quotes.getQuote(1).subscribe();
+      const detail = http.expectOne('/api/quotes/1');
+      expect(detail.request.headers.get('Authorization')).toBe('Bearer access-1');
+
+      quotes.getQuotes(1, 10).subscribe();
       auth.login(CREDENTIALS).subscribe();
       for (const req of http.match(() => true)) {
         expect(req.request.headers.has('Authorization')).toBe(false);

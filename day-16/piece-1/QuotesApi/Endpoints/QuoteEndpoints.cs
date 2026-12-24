@@ -20,7 +20,7 @@ public static class QuoteEndpoints
 
         quoteGroup.MapGet("", GetQuotesAsync);
         quoteGroup.MapPost("", CreateAsync).RequireAuthorization("can-edit-quotes");
-        quoteGroup.MapGet("/{id:int}", GetByIdAsync);
+        quoteGroup.MapGet("/{id:int}", GetByIdAsync).RequireAuthorization();
         quoteGroup.MapDelete("/{id:int}", DeleteAsync).RequireAuthorization("can-delete-own-quote");
 
         return app;

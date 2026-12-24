@@ -13,7 +13,6 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 
 import { ApiError, describeError } from '../api-error';
-import { AuthService } from '../auth/auth.service';
 import { AUTHOR_MAX_LENGTH, CreatedQuoteInfo, TEXT_MAX_LENGTH } from './quote.models';
 import { QuoteService } from './quote.service';
 
@@ -28,7 +27,6 @@ const NOT_BLANK = /\S/;
 })
 export class CreateQuoteComponent {
   private readonly quoteService = inject(QuoteService);
-  private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -39,7 +37,6 @@ export class CreateQuoteComponent {
 
   protected readonly authorMaxLength = AUTHOR_MAX_LENGTH;
   protected readonly textMaxLength = TEXT_MAX_LENGTH;
-  protected readonly loggedIn = () => this.auth.accessToken() !== null;
 
   // Lengths are checked on the untrimmed value, exactly like the backend's [StringLength].
   readonly form = inject(NonNullableFormBuilder).group({

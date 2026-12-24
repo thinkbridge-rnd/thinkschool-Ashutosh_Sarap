@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ApiError, describeError } from '../api-error';
 import { AuthService } from './auth.service';
@@ -24,6 +24,7 @@ import { AuthService } from './auth.service';
 export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
 
@@ -61,7 +62,12 @@ export class LoginComponent {
       .login(this.form.getRawValue())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => void this.router.navigateByUrl('/'),
+        next: () => {
+          // Set by authGuard. The router only opens pages of this app, so a link with a foreign
+          // returnUrl cannot send the user to another site.
+          const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+          void this.router.navigateByUrl(returnUrl ?? '/');
+        },
         error: (error: unknown) => {
           this.errorMessage.set(describeLoginError(error));
           this.submitting.set(false);

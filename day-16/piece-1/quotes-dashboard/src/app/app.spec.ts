@@ -30,9 +30,8 @@ describe('App', () => {
 
   it.each([
     ['/', 'Quotes Dashboard'],
+    ['/quotes', 'Quotes Dashboard'],
     ['/login', 'Login'],
-    ['/quotes/new', 'Add Quote'],
-    ['/quotes/new-signal', 'Create Quote – Signal Forms'],
     ['/unknown', 'Quotes Dashboard'],
   ])('%s shows the "%s" page', async (url, heading) => {
     const harness = await RouterTestingHarness.create(url);

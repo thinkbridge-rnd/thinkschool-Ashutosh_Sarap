@@ -2,23 +2,14 @@ import { Component, DestroyRef, computed, effect, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { EMPTY, Subject, catchError, map, of, switchMap } from 'rxjs';
 
-import { ApiError, describeError } from '../api-error';
+import { describeError } from '../api-error';
 import { AuthService } from '../auth/auth.service';
-import { CreatedQuoteInfo, QuoteReadModel, QuoteResponse } from './quote.models';
+import { CreatedQuoteInfo, QuoteReadModel } from './quote.models';
 import { QuoteService } from './quote.service';
 
 /** State of the last HTTP request. 'empty' vs 'success' is derived later from the data. */
 type RequestStatus = 'loading' | 'loaded' | 'error';
-
-/** State of the detail panel; independent of the list's RequestStatus. 'idle' = nothing selected. */
-export type DetailStatus = 'idle' | 'loading' | 'loaded' | 'error';
-
-/** What one detail request ended with; errors become a value so the pipeline keeps running. */
-type DetailResult =
-  | { readonly kind: 'loaded'; readonly quote: QuoteResponse }
-  | { readonly kind: 'error'; readonly message: string };
 
 /** What the template shows; drives the @switch. */
 export type ViewState = 'loading' | 'error' | 'empty' | 'success';
@@ -73,51 +64,7 @@ export class QuotesComponent {
     return this.quotes().length === 0 ? 'empty' : 'success';
   });
 
-  // ---- Detail state (separate from the list's status/errorMessage) ----
-  /** Id of the row the user picked; set immediately, before its request finishes. */
-  readonly selectedQuoteId = signal<number | null>(null);
-  /** The quote returned by GET /api/quotes/{id}; null until that request succeeds. */
-  readonly selectedQuote = signal<QuoteResponse | null>(null);
-  readonly detailStatus = signal<DetailStatus>('idle');
-  readonly detailErrorMessage = signal('');
-
-  /** True while a quote is selected (loading, loaded or failed); drives the Close button. */
-  readonly hasSelection = computed(() => this.selectedQuoteId() !== null);
-
-  /**
-   * Every selection (a quote id) or close (null) is pushed here. switchMap below
-   * unsubscribes from the previous inner request on each new value, which
-   * cancels that HTTP call, so an older response can never reach the panel.
-   */
-  private readonly detailRequests = new Subject<number | null>();
-
   constructor() {
-    this.detailRequests
-      .pipe(
-        switchMap((id) =>
-          id === null
-            ? EMPTY // closed: the previous request is cancelled and nothing replaces it
-            : this.quoteService.getQuote(id).pipe(
-                map((quote): DetailResult => ({ kind: 'loaded', quote })),
-                // Caught *inside* switchMap: an error ends only this request, not the
-                // whole pipeline, so later selections still work.
-                catchError((error: unknown) =>
-                  of<DetailResult>({ kind: 'error', message: describeDetailError(error, id) }),
-                ),
-              ),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((result) => {
-        if (result.kind === 'loaded') {
-          this.selectedQuote.set(result.quote);
-          this.detailStatus.set('loaded');
-        } else {
-          this.detailErrorMessage.set(result.message);
-          this.detailStatus.set('error');
-        }
-      });
-
     // effect(): a real side effect outside Angular's template — the browser tab title.
     // It re-runs automatically when viewState or quotes change.
     effect(() => {
@@ -131,11 +78,6 @@ export class QuotesComponent {
   }
 
   load(): void {
-    // A reload (refresh, page change, page-size change) replaces the rows the
-    // selection came from, so drop it. closeDetail() also pushes null into the
-    // detail switchMap, which cancels a detail request still in flight. The list
-    // request below is a separate subscription and is not affected.
-    this.closeDetail();
     this.status.set('loading');
     this.errorMessage.set('');
     this.notice.set('');
@@ -182,34 +124,4 @@ export class QuotesComponent {
     this.page.set(1); // the old page number may not exist with the new size
     this.load();
   }
-
-  /** Shows the detail panel for `id` and requests GET /api/quotes/{id}. Does not touch the list. */
-  selectQuote(id: number): void {
-    this.selectedQuoteId.set(id);
-    this.selectedQuote.set(null); // never show the previous quote under the new selection
-    this.detailErrorMessage.set('');
-    this.detailStatus.set('loading');
-    this.detailRequests.next(id);
-  }
-
-  /** Hides the detail panel and cancels any detail request still in flight. */
-  closeDetail(): void {
-    this.detailRequests.next(null);
-    this.selectedQuoteId.set(null);
-    this.selectedQuote.set(null);
-    this.detailErrorMessage.set('');
-    this.detailStatus.set('idle');
-  }
-}
-
-/** Error text for the detail panel: like describeError(), but it names the quote where that helps. */
-function describeDetailError(error: unknown, id: number): string {
-  if (error instanceof ApiError && error.status === 404) {
-    return `Quote #${id} was not found. It may have been deleted.`;
-  }
-  // Observed for real: a backend build with .RequireAuthorization("EntraUser") on this route.
-  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-    return `Not authorized to view quote #${id} (HTTP ${error.status}). The API requires sign-in for quote details.`;
-  }
-  return describeError(error);
 }
