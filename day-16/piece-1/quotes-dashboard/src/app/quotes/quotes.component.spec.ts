@@ -9,6 +9,7 @@ import {
 
 import { httpInterceptors } from '../http-interceptors';
 import { BASE_DELAY_MS, MAX_RETRIES } from '../retry.interceptor';
+import { QuotesStateService } from './quotes-state.service';
 import { QuotesComponent } from './quotes.component';
 import { PagedQuotesResponse, QuoteReadModel } from './quote.models';
 
@@ -18,13 +19,18 @@ const QUOTES: QuoteReadModel[] = [
   { id: 3, author: 'Rahul Sharma', text: 'Success comes from consistency' },
 ];
 
-function page(items: QuoteReadModel[], totalCount = items.length, p = 1, size = 10): PagedQuotesResponse {
+function page(
+  items: QuoteReadModel[],
+  totalCount = items.length,
+  p = 1,
+  size = 10,
+): PagedQuotesResponse {
   return { items, page: p, size, totalCount };
 }
 
 describe('QuotesComponent', () => {
   let fixture: ComponentFixture<QuotesComponent>;
-  let component: QuotesComponent;
+  let state: QuotesStateService;
   let http: HttpTestingController;
   let el: HTMLElement;
 
@@ -45,7 +51,7 @@ describe('QuotesComponent', () => {
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(QuotesComponent);
-    component = fixture.componentInstance;
+    state = TestBed.inject(QuotesStateService);
     el = fixture.nativeElement as HTMLElement;
   });
 
@@ -84,7 +90,7 @@ describe('QuotesComponent', () => {
   it('renders id, author and text for each loaded quote, plus the count', async () => {
     await respond(page(QUOTES, 124));
 
-    expect(component.viewState()).toBe('success');
+    expect(state.viewState()).toBe('success');
     expect(rows().length).toBe(3);
     const cells = [...rows()[2].querySelectorAll('td')].map((td) => td.textContent?.trim());
     expect(cells.slice(0, 3)).toEqual(['3', 'Rahul Sharma', 'Success comes from consistency']);
@@ -109,7 +115,7 @@ describe('QuotesComponent', () => {
   it('shows the empty state when the API returns no items', async () => {
     await respond(page([], 0));
 
-    expect(component.viewState()).toBe('empty');
+    expect(state.viewState()).toBe('empty');
     expect(byTestId('empty')?.textContent).toContain('No quotes found');
     expect(rows().length).toBe(0);
   });
@@ -119,7 +125,7 @@ describe('QuotesComponent', () => {
       req.flush({ title: 'An unexpected error occurred.' }, { status: 500, statusText: 'x' }),
     );
 
-    expect(component.viewState()).toBe('error');
+    expect(state.viewState()).toBe('error');
     expect(byTestId('loading')).toBeNull();
     expect(byTestId('error')?.textContent).toContain('Something went wrong on the server.');
     expect(rows().length).toBe(0);
@@ -145,7 +151,7 @@ describe('QuotesComponent', () => {
 
   it('shows the validation message of a 400, and a valid page size recovers', async () => {
     await respond(page(QUOTES));
-    component.changePageSize(101); // the page only offers valid sizes, so go around the select
+    state.changePageSize(101); // the page only offers valid sizes, so go around the select
     // Real answer to GET /api/quotes?page=1&size=101, pinned by ApiContractTests.cs.
     http.expectOne('/api/quotes?page=1&size=101').flush(
       {
@@ -161,7 +167,7 @@ describe('QuotesComponent', () => {
       'Size must be between 1 and 100.',
     );
 
-    component.changePageSize(20);
+    state.changePageSize(20);
     await respond(page(QUOTES));
     expect(byTestId('error')).toBeNull();
     expect(rows().length).toBe(3);
@@ -180,7 +186,7 @@ describe('QuotesComponent', () => {
     // Observed for real: with the backend stopped, `ng serve`'s proxy returns 500 text/plain, empty body.
     await failAllAttempts('/api/quotes', (req) => req.flush('', { status: 500, statusText: 'x' }));
 
-    expect(component.viewState()).toBe('error');
+    expect(state.viewState()).toBe('error');
     expect(byTestId('error')?.textContent).toContain('The server is not available right now.');
   });
 
@@ -194,7 +200,7 @@ describe('QuotesComponent', () => {
     http.expectOne(isQuotesRequest).flush({ data: QUOTES, page: 1, size: 10, totalCount: 124 });
     await fixture.whenStable();
 
-    expect(component.viewState()).toBe('error');
+    expect(state.viewState()).toBe('error');
     expect(byTestId('error')?.textContent).toContain('Unexpected response from the Quotes API');
     expect(byTestId('error')?.textContent).toContain('"items" is missing');
     expect(rows().length).toBe(0);
@@ -219,50 +225,49 @@ describe('QuotesComponent', () => {
     select.value = '20';
     select.dispatchEvent(new Event('change'));
 
-    http.expectOne((r) => r.urlWithParams === '/api/quotes?page=1&size=20').flush(page(QUOTES, 124, 1, 20));
+    http
+      .expectOne((r) => r.urlWithParams === '/api/quotes?page=1&size=20')
+      .flush(page(QUOTES, 124, 1, 20));
     await fixture.whenStable();
-    expect(component.pageSize()).toBe(20);
+    expect(state.pageSize()).toBe(20);
   });
 
   it('Next requests the following page', async () => {
     await respond(page(QUOTES, 124));
 
-    const next = [...el.querySelectorAll('nav button')].find((b) => b.textContent?.includes('Next'));
+    const next = [...el.querySelectorAll('nav button')].find((b) =>
+      b.textContent?.includes('Next'),
+    );
     (next as HTMLButtonElement).click();
 
-    http.expectOne((r) => r.urlWithParams === '/api/quotes?page=2&size=10').flush(page(QUOTES, 124, 2));
+    http
+      .expectOne((r) => r.urlWithParams === '/api/quotes?page=2&size=10')
+      .flush(page(QUOTES, 124, 2));
     await fixture.whenStable();
     expect(byTestId('page-info')?.textContent).toContain('Page 2 of 13');
   });
 
-  describe('signals and computed', () => {
-    beforeEach(async () => {
-      await respond(page(QUOTES));
-    });
+  it('the effect updates the document title when the quotes change', async () => {
+    await respond(page(QUOTES));
+    expect(document.title).toBe('Quotes (3)');
+    state.load();
+    await respond(page([], 0));
+    expect(document.title).toBe('Quotes Dashboard');
+  });
 
-    it('changing the quotes signal re-renders the list without a new request', async () => {
-      component.quotes.update((qs) => [...qs, { id: 4, author: 'User A', text: 'new' }]);
-      await fixture.whenStable();
+  it('coming back to the list keeps the page and page size', async () => {
+    await respond(page(QUOTES, 124));
+    state.changePageSize(5);
+    await respond(page(QUOTES, 124));
+    state.goToPage(3);
+    await respond(page(QUOTES, 124));
 
-      expect(rows().length).toBe(4);
-      expect(byTestId('summary')?.textContent).toContain('Showing 4 loaded quotes');
-    });
-
-    it('viewState (computed) switches to empty when the quotes signal is emptied', async () => {
-      expect(component.viewState()).toBe('success');
-
-      component.quotes.set([]);
-      await fixture.whenStable();
-
-      expect(component.viewState()).toBe('empty');
-      expect(byTestId('empty')).not.toBeNull();
-    });
-
-    it('the effect updates the document title when quotes change', async () => {
-      expect(document.title).toBe('Quotes (3)');
-      component.quotes.update((qs) => qs.slice(0, 1));
-      await fixture.whenStable();
-      expect(document.title).toBe('Quotes (1)');
-    });
+    fixture.destroy();
+    fixture = TestBed.createComponent(QuotesComponent);
+    el = fixture.nativeElement as HTMLElement;
+    http.expectOne('/api/quotes?page=3&size=5').flush(page(QUOTES, 124));
+    await fixture.whenStable();
+    expect(byTestId('page-info')?.textContent).toContain('Page 3 of 25');
+    expect((byTestId('page-size') as HTMLSelectElement).value).toBe('5');
   });
 });

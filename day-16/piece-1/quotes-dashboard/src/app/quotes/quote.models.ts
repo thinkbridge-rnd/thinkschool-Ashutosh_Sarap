@@ -49,11 +49,6 @@ export interface CreateQuoteRequest {
   text: string;
 }
 
-/** What the create page tells the list page when it navigates there after a 201. */
-export interface CreatedQuoteInfo {
-  createdQuoteId: number;
-}
-
 /** Backend: Quote.AuthorMaxLength and Quote.TextMaxLength in QuotesApi/Models/Quote.cs. */
 export const AUTHOR_MAX_LENGTH = 100;
 export const TEXT_MAX_LENGTH = 1000;

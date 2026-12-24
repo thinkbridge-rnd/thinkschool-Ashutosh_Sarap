@@ -27,6 +27,19 @@
             }
           </dd>
         </dl>
+        @if (deleteError()) {
+          <p class="state error" role="alert" data-testid="delete-error">{{ deleteError() }}</p>
+        }
+        <!-- aria-disabled, not disabled, as in the forms: keeps keyboard focus on the button. -->
+        <button
+          type="button"
+          class="delete"
+          data-testid="delete"
+          [attr.aria-disabled]="deleting()"
+          (click)="deleteQuote(current.quote.id)"
+        >
+          {{ deleting() ? 'Deleting…' : 'Delete' }}
+        </button>
       }
       @case ('invalid') {
         <p class="state error" data-testid="invalid">

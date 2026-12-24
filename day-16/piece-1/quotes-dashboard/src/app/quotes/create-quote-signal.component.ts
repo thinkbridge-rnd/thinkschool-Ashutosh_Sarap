@@ -23,13 +23,8 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiError, describeError } from '../api-error';
-import {
-  AUTHOR_MAX_LENGTH,
-  CreateQuoteRequest,
-  CreatedQuoteInfo,
-  TEXT_MAX_LENGTH,
-} from './quote.models';
-import { QuoteService } from './quote.service';
+import { AUTHOR_MAX_LENGTH, CreateQuoteRequest, TEXT_MAX_LENGTH } from './quote.models';
+import { QuotesStateService } from './quotes-state.service';
 
 /** Signal Forms (experimental in Angular 21) version of CreateQuoteComponent, for comparison. */
 @Component({
@@ -39,7 +34,7 @@ import { QuoteService } from './quote.service';
   styleUrl: '../form-page.css',
 })
 export class CreateQuoteSignalComponent {
-  private readonly quoteService = inject(QuoteService);
+  private readonly state = inject(QuotesStateService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -89,12 +84,11 @@ export class CreateQuoteSignalComponent {
     this.errorMessage.set('');
     try {
       const quote = await firstValueFrom(
-        this.quoteService.createQuote(this.model()).pipe(takeUntilDestroyed(this.destroyRef)),
+        this.state.createQuote(this.model()).pipe(takeUntilDestroyed(this.destroyRef)),
         { defaultValue: null },
       );
       if (quote === null) return; // the user left the page, which cancelled the request
-      const info: CreatedQuoteInfo = { createdQuoteId: quote.id };
-      await this.router.navigateByUrl('/', { info });
+      await this.router.navigateByUrl('/'); // the list announces the new quote
     } catch (error) {
       this.errorMessage.set(describeCreateError(error));
     }

@@ -126,6 +126,10 @@ select {
   margin: 1rem 0 0;
 }
 
+.delete {
+  margin-top: 1rem;
+}
+
 .detail-fields dt {
   color: #6b7280;
 }

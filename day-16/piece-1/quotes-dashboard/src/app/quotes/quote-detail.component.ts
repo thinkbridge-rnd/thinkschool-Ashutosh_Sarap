@@ -1,11 +1,21 @@
-import { Component, ElementRef, afterNextRender, inject, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, Subject, catchError, map, of, startWith, switchMap } from 'rxjs';
 
 import { ApiError, describeError } from '../api-error';
 import { QuoteResponse } from './quote.models';
 import { QuoteService } from './quote.service';
+import { QuotesStateService } from './quotes-state.service';
 
 /** Everything the page can show; drives the @switch. */
 type DetailState =
@@ -25,6 +35,9 @@ type DetailState =
 })
 export class QuoteDetailComponent {
   private readonly quoteService = inject(QuoteService);
+  private readonly quotesState = inject(QuotesStateService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly retries = new Subject<void>();
 
@@ -48,6 +61,10 @@ export class QuoteDetailComponent {
     { requireSync: true }, // paramMap replays the current parameters, so there is always a state
   );
 
+  protected readonly deleting = signal(false);
+  /** Belongs to the quote on screen, so it is reset when `state` changes. */
+  protected readonly deleteError = linkedSignal({ source: this.state, computation: () => '' });
+
   constructor() {
     // A client-side route change does not move focus, so screen readers would stay silent.
     afterNextRender(() => this.heading().nativeElement.focus());
@@ -55,6 +72,22 @@ export class QuoteDetailComponent {
 
   protected retry(): void {
     this.retries.next();
+  }
+
+  protected deleteQuote(id: number): void {
+    if (this.deleting() || !confirm(`Delete quote #${id}?`)) return;
+    this.deleting.set(true);
+    this.deleteError.set('');
+    this.quotesState
+      .deleteQuote(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => void this.router.navigateByUrl('/quotes'), // the list confirms it
+        error: (error: unknown) => {
+          this.deleteError.set(describeDeleteError(error));
+          this.deleting.set(false);
+        },
+      });
   }
 
   private load(id: number): Observable<DetailState> {
@@ -71,6 +104,15 @@ function parseQuoteId(value: string | null): number | null {
   if (value === null || !/^\d+$/.test(value)) return null;
   const id = Number(value);
   return id > 0 && Number.isSafeInteger(id) ? id : null;
+}
+
+function describeDeleteError(error: unknown): string {
+  // The API does not say who owns a quote, so the page only learns it from this answer.
+  if (error instanceof ApiError && error.status === 403) {
+    return 'You can only delete quotes that you added yourself.';
+  }
+  if (error instanceof ApiError && error.status === 404) return 'This quote was already deleted.';
+  return `The quote was not deleted. ${describeError(error)}`;
 }
 
 function toErrorState(error: unknown, id: number): DetailState {
