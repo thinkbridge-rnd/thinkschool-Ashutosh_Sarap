@@ -5,7 +5,12 @@
       @if (userEmail(); as email) {
         <span data-testid="user-email">Logged in as {{ email }}</span>
       }
-      <button type="button" class="refresh" (click)="refresh()" [disabled]="status() === 'loading'">
+      <button
+        type="button"
+        class="refresh"
+        (click)="state.load()"
+        [disabled]="state.viewState() === 'loading'"
+      >
         Refresh
       </button>
       <!-- Links because they navigate; styled as buttons. -->
@@ -16,7 +21,7 @@
   </header>
 
   <!-- Always in the DOM, so screen readers announce the text when it appears. -->
-  <p class="notice" role="status" data-testid="notice">{{ notice() }}</p>
+  <p class="notice" role="status" data-testid="notice">{{ state.notice() }}</p>
 
   <div class="controls">
     <label>
@@ -24,24 +29,24 @@
       <select
         #sizeSelect
         data-testid="page-size"
-        (change)="changePageSize(+sizeSelect.value)"
-        [disabled]="status() === 'loading'"
+        (change)="state.changePageSize(+sizeSelect.value)"
+        [disabled]="state.viewState() === 'loading'"
       >
         @for (size of pageSizeOptions; track size) {
-          <option [value]="size" [selected]="size === pageSize()">{{ size }}</option>
+          <option [value]="size" [selected]="size === state.pageSize()">{{ size }}</option>
         }
       </select>
     </label>
   </div>
 
-  @switch (viewState()) {
+  @switch (state.viewState()) {
     @case ('loading') {
       <p class="state" data-testid="loading">Loading quotes…</p>
     }
     @case ('error') {
       <div class="state error" role="alert" data-testid="error">
-        <p>{{ errorMessage() }}</p>
-        <button type="button" (click)="refresh()">Try again</button>
+        <p>{{ state.errorMessage() }}</p>
+        <button type="button" (click)="state.load()">Try again</button>
       </div>
     }
     @case ('empty') {
@@ -49,7 +54,7 @@
     }
     @case ('success') {
       <p class="summary" data-testid="summary">
-        Showing {{ quotes().length }} loaded quotes ({{ totalCount() }} in total)
+        Showing {{ state.quotes().length }} loaded quotes ({{ state.totalCount() }} in total)
       </p>
 
       <table class="quotes">
@@ -62,7 +67,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (quote of quotes(); track quote.id) {
+          @for (quote of state.quotes(); track quote.id) {
             <tr data-testid="quote-row">
               <td>{{ quote.id }}</td>
               <td>{{ quote.author }}</td>
@@ -89,14 +94,18 @@
   }
 
   <nav class="pager" aria-label="Pagination">
-    <button type="button" (click)="goToPage(page() - 1)" [disabled]="page() <= 1 || status() === 'loading'">
-      Previous
-    </button>
-    <span data-testid="page-info">Page {{ page() }} of {{ totalPages() }}</span>
     <button
       type="button"
-      (click)="goToPage(page() + 1)"
-      [disabled]="page() >= totalPages() || status() === 'loading'"
+      (click)="state.goToPage(state.page() - 1)"
+      [disabled]="state.page() <= 1 || state.viewState() === 'loading'"
+    >
+      Previous
+    </button>
+    <span data-testid="page-info">Page {{ state.page() }} of {{ state.totalPages() }}</span>
+    <button
+      type="button"
+      (click)="state.goToPage(state.page() + 1)"
+      [disabled]="state.page() >= state.totalPages() || state.viewState() === 'loading'"
     >
       Next
     </button>

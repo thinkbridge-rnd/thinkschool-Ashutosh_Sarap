@@ -570,3 +570,103 @@ None of these is a TypeScript compile error. `ApiContractTests` now fails on the
 - **No token refresh.** `POST /api/auth/refresh` exists, but the app drops `refresh_token` and does not use `expires_in`. After 15 minutes the user logs in again.
 - **`validationErrors` per field is available but not shown next to the inputs.** The forms show the messages in their general alert.
 - Not tested: a token that really expired, browsers other than Chrome, and a screen reader.
+
+---
+
+# Day 16 — Routing, Lazy Loading, Auth Guard and View Transitions
+
+Added 2026-12-24. Frontend paths are relative to `day-16/piece-1/quotes-dashboard/src/app/`. No dependency was added. The only backend change is `.RequireAuthorization()` on `GET /api/quotes/{id}` (your change, not mine).
+
+## A. What was implemented
+- **Routes** (`app.routes.ts`): `/quotes` is the list, `/quotes/:id` is the new detail page. `/` and unknown URLs redirect to `/quotes`. `:id` comes after `quotes/new` and `quotes/new-signal`, because the first match wins and `:id` would also match "new".
+- **Lazy loading:** the detail page uses `loadComponent()` with `import()`, so it has its own chunk (5.54 kB), downloaded only after the guard lets the user in.
+- **Guard** (`auth/auth.guard.ts`): a `CanActivateFn` on `/quotes/:id` and both create routes. Logged in means `AuthService.accessToken() !== null`. Otherwise it returns a `UrlTree` to `/login?returnUrl=...`, and `LoginComponent` goes back there after the login.
+- **Detail page** (`quotes/quote-detail.component.ts`): reads `id` from `paramMap`, accepts only digits greater than zero, then calls `QuoteService.getQuote()`. `switchMap` cancels the previous request and `toSignal` unsubscribes on leaving. States: loading, loaded, invalid, not found, signed out, error with "Try again".
+- **Token:** `getQuote()` now sets `REQUIRES_AUTH`, because the endpoint requires login.
+- **View Transitions:** `withViewTransitions({ skipInitialTransition: true })` in `app.config.ts`, animations in `src/styles.css`, switched off for reduced motion. Developer preview in Angular 21.
+- **Removed:** the View button with its inline detail panel (section 3 of this log), and the "You need to log in" note in both create forms. Each row now has one Open link.
+
+## B. Mistakes caught and fixed
+1. **Add Quote was not guarded** (your review). Only `/quotes/:id` had the guard, so logged-out users could still open the create forms, although `POST /api/quotes` requires login. Both create routes now use the same guard.
+2. **"`/quotes/` without an id is the list."** A failing test showed that in-app navigation matches `:id` with an empty string. The validation already rejected it, so only the test was wrong. Typed in the address bar, `/quotes/` does show the list.
+
+## C. Verification log
+- `ng test`: 153 tests pass in 11 files. There were 147 before; the inline panel's tests were removed with it. `ng build` succeeds.
+- Headless Chrome, production build, real backend, throwaway database (since dropped). Run 1 (27 checks) was before the guard on Add Quote and the removal of View; run 2 (19 checks) was on the final code. All passed.
+
+| Case | Result | Evidence |
+|---|---|---|
+| Logged out: Open, Add Quote, typed URL | `/login?returnUrl=...`; after login the requested page opens | Unit, run 2 |
+| Logged in: Open, Add Quote | The page opens | Run 2 |
+| Token really expired | 401, "sign in again", then the guard redirects | Run 1; login link in run 2 |
+| Lazy chunk | 0 requests on the list and after a redirect, 1 on the first quote, none for the next one | Run 1; first two also in run 2 |
+| `/quotes/abc`, `0`, `-1`, `1.5` | "Not a valid quote address", no request | Unit, run 1 |
+| `/quotes/999999` | Real 404, "was not found" | Unit, run 1 |
+| Backend stopped | Error after 3 attempts | Run 1 |
+| View Transition | List to detail in both runs, back to the list in run 1 | Run 1, run 2 |
+
+Not tested: browsers other than Chrome, a screen reader, and the .NET test suites.
+
+## D. API contract change impact
+
+| Change | What breaks |
+|---|---|
+| `GET /api/quotes/{id}` moves | Every quote page wrongly says "not found". Fix the URL in `quote.service.ts` |
+| `id` renamed to `quoteId` | "Unexpected response..." wherever it is renamed. On create, the quote is saved but an error is shown, so a retry creates a duplicate |
+| `id` becomes a string | The same error, and `parseQuoteId()` rejects the URL because it accepts only digits |
+
+None of these is a compile error until `quote.models.ts` is updated. `isQuoteReadModel()` uses string keys, so it must always be changed by hand.
+
+## E. Known gaps
+- A page reload logs the user out, so a typed `/quotes/15` always goes through the login first.
+- Going back from a quote shows page 1 of the list, because the page number is not in the URL.
+- If the session expires while the create form is open, saving shows an error and keeps the text; it does not redirect.
+
+---
+
+# Day 16, Task 2: Signals-First State Management
+
+Added 2026-12-24. Paths are relative to `day-16/piece-1/quotes-dashboard/src/app/quotes/`. No dependency was added and no backend code was changed.
+
+## A. What was implemented
+- **`quotes-state.service.ts`** (new, root-provided): owns the list state. Private `signal()`s for quotes, page, page size, total count, status, error and notice, public as read-only signals. `totalPages` and `viewState` (loading, error, empty, success) are `computed()`.
+- **`quotes.component.ts`** only renders and passes clicks on. **`quote.service.ts`** stays HTTP-only and got `deleteQuote()`.
+- **Delete** (new in the UI): a button on the detail page, not in the list, because each row should have only Open. `DELETE /api/quotes/{id}` gives 204, or 401, 403 (not the owner) or 404.
+- **Create forms** save through the state service. It remembers the notice, so `CreatedQuoteInfo` and the router `info` were removed.
+- **Kept local:** the opened quote (its id is in the URL), and `submitting`/`deleting` with their errors. Only one page uses them.
+- Changes are not optimistic: nothing changes until the API confirms, so a failure needs no rollback.
+- This closes the known gap above: going back from a quote now keeps the page and page size.
+
+## B. Bug found and fixed
+**An older list response could overwrite a newer one.** `load()` in `QuotesComponent` never cancelled the previous request. A test on the old code gave page 2 with the quotes of page 1. The disabled buttons mostly hid it.
+```ts
+this.quoteService.getQuotes(...).subscribe(...)          // before
+this.listRequest?.unsubscribe();                         // after
+this.listRequest = this.api.getQuotes(...).subscribe(...)
+```
+Also handled, because the page is now remembered: deleting the last quote of the last page would have shown "No quotes found". The service now moves to the last page that exists.
+
+## C. When to move beyond a signals service
+Stay with it while one service owns the state and every change is one of its methods. Consider NgRx SignalStore when several features repeat the same store code. Consider NgRx Store with Effects when several features must react to the same event, or when you need a history of what changed the state.
+
+## D. Verification log
+- `ng test`: 168 tests pass in 12 files (153 before). `ng build` succeeds.
+- With the cancellation or the last-page rule removed in a scratch copy, exactly the matching test fails.
+- Headless Chrome, production build, real backend, throwaway database (since dropped), 15 checks passed: empty, loading, success, backend stopped, Refresh and Next in the same tick (first request cancelled), page kept after going back, delete, a real 403 and a real 404 on delete, and create through both forms.
+- Not tested: other browsers, a screen reader, and the .NET test suites.
+
+## E. Known gaps
+- The page is kept in memory, not in the URL, so a page reload goes back to page 1.
+- The API does not say who owns a quote, so Delete is shown on every quote and the 403 explains it.
+- Leaving a page cancels its create or delete request, but the server may already have done it. The list then shows the result without a notice.
+
+## F. API contract change impact
+
+| Change | What breaks |
+|---|---|
+| `items` or `totalCount` renamed in `GET /api/quotes` | The whole list shows "Unexpected response...". Edit `quote.models.ts`, `assertPagedQuotesResponse()` and `quotes-state.service.ts` |
+| `text` renamed in the responses | The same error on the list and detail page. `POST /api/quotes` saves the quote but shows an error, so a retry creates a duplicate |
+| `id` becomes a string | The same error, and `parseQuoteId()` rejects the URL |
+| `DELETE /api/quotes/{id}` gives 403 for another reason | The page still says "You can only delete quotes that you added yourself." |
+
+None of these is a compile error: the TypeScript types are handwritten copies of the C# DTOs. Unit tests cover renamed `items`, `text` and `author`, a missing `totalCount` and a GUID `id`. The other effects come from reading the code.

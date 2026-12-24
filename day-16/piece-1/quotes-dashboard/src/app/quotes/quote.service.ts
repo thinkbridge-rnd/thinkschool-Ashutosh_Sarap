@@ -5,7 +5,12 @@ import { Observable, map } from 'rxjs';
 import { API_BASE_URL } from '../api.config';
 import { UnexpectedResponseError } from '../api-error';
 import { REQUIRES_AUTH } from '../auth/auth.interceptor';
-import { CreateQuoteRequest, PagedQuotesResponse, QuoteReadModel, QuoteResponse } from './quote.models';
+import {
+  CreateQuoteRequest,
+  PagedQuotesResponse,
+  QuoteReadModel,
+  QuoteResponse,
+} from './quote.models';
 
 /** All HTTP communication for quotes lives here; components never touch HttpClient. */
 @Injectable({ providedIn: 'root' })
@@ -38,6 +43,13 @@ export class QuoteService {
         context: new HttpContext().set(REQUIRES_AUTH, true),
       })
       .pipe(map(assertQuoteResponse));
+  }
+
+  /** DELETE /api/quotes/{id}: 204, or an empty 401, 403 (not the owner) or 404. */
+  deleteQuote(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/quotes/${id}`, {
+      context: new HttpContext().set(REQUIRES_AUTH, true),
+    });
   }
 }
 

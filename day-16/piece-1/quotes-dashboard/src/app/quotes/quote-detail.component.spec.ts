@@ -165,6 +165,67 @@ describe('/quotes/:id', () => {
       expect(text('id')).toBe('2');
     });
 
+    describe('delete', () => {
+      const click = async () => {
+        harness
+          .routeNativeElement!.querySelector<HTMLButtonElement>('[data-testid="delete"]')!
+          .click();
+        await harness.fixture.whenStable();
+      };
+      const deleteRequest = { method: 'DELETE', url: '/api/quotes/15' };
+
+      beforeEach(async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        await harness.navigateByUrl('/quotes/15');
+        http.expectOne('/api/quotes/15').flush({ id: 15, author: 'User A', text: 'T' });
+        await harness.fixture.whenStable();
+      });
+
+      it('asks first, and sends nothing after Cancel', async () => {
+        vi.mocked(window.confirm).mockReturnValue(false);
+        await click();
+        expect(window.confirm).toHaveBeenCalledWith('Delete quote #15?');
+        http.expectNone(deleteRequest);
+      });
+
+      it('sends one request with the token, then the list confirms it', async () => {
+        await click();
+        await click();
+        expect(text('delete')).toBe('Deleting…');
+        const req = http.expectOne(deleteRequest); // fails if there were two
+        expect(req.request.headers.get('Authorization')).toBe('Bearer access-1');
+        req.flush(null, { status: 204, statusText: 'No Content' });
+        await harness.fixture.whenStable();
+
+        expect(url()).toBe('/quotes');
+        http
+          .expectOne('/api/quotes?page=1&size=10')
+          .flush({ items: [{ id: 1, author: 'A', text: 'T' }], page: 1, size: 10, totalCount: 1 });
+        await harness.fixture.whenStable();
+        expect(text('notice')).toBe('Quote #15 was deleted.');
+      });
+
+      it.each([
+        [401, 'The quote was not deleted. Your session is invalid or has expired.'],
+        [403, 'You can only delete quotes that you added yourself.'],
+        [404, 'This quote was already deleted.'],
+        [500, 'The quote was not deleted. The server is not available right now.'],
+      ])(
+        'HTTP %i keeps the quote on screen, shows why, and can be retried',
+        async (status, message) => {
+          await click();
+          http.expectOne(deleteRequest).flush(null, { status, statusText: 'x' });
+          await harness.fixture.whenStable();
+          expect(text('delete-error')).toContain(message);
+          expect(text('id')).toBe('15');
+
+          await click();
+          expect(text('delete-error')).toBeUndefined();
+          http.expectOne(deleteRequest);
+        },
+      );
+    });
+
     it('leaving the page cancels the request', async () => {
       await harness.navigateByUrl('/quotes/1');
       const req = http.expectOne('/api/quotes/1');

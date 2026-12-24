@@ -13,8 +13,8 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 
 import { ApiError, describeError } from '../api-error';
-import { AUTHOR_MAX_LENGTH, CreatedQuoteInfo, TEXT_MAX_LENGTH } from './quote.models';
-import { QuoteService } from './quote.service';
+import { AUTHOR_MAX_LENGTH, TEXT_MAX_LENGTH } from './quote.models';
+import { QuotesStateService } from './quotes-state.service';
 
 /** Validators.required accepts "   ", but the backend rejects it; this pattern does too. */
 const NOT_BLANK = /\S/;
@@ -26,7 +26,7 @@ const NOT_BLANK = /\S/;
   styleUrl: '../form-page.css',
 })
 export class CreateQuoteComponent {
-  private readonly quoteService = inject(QuoteService);
+  private readonly state = inject(QuotesStateService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -71,16 +71,11 @@ export class CreateQuoteComponent {
     }
 
     this.submitting.set(true);
-    this.quoteService
+    this.state
       .createQuote(this.form.getRawValue())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (quote) => {
-          // `info`, not `state`: state is kept in the browser history, so reloading the list
-          // would announce the same quote as newly added again.
-          const info: CreatedQuoteInfo = { createdQuoteId: quote.id };
-          void this.router.navigateByUrl('/', { info });
-        },
+        next: () => void this.router.navigateByUrl('/'), // the list announces the new quote
         error: (error: unknown) => {
           this.errorMessage.set(describeCreateError(error));
           this.submitting.set(false);
