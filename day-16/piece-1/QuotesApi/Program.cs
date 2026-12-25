@@ -86,6 +86,22 @@ string authority = builder.Configuration["AzureAd:Authority"]
 string audience = builder.Configuration["AzureAd:Audience"]
     ?? throw new InvalidOperationException("AzureAd Audience is missing");
 
+//In Azure only quotes-bff may call the API. Defaults to required there, so a missing setting fails closed.
+var workloadRequired = builder.Configuration.GetValue<bool?>(WorkloadIdentity.RequiredSetting) ?? useAzure;
+
+//Both user schemes read the user's token from the same place. NoResult stops JwtBearer from falling
+//back to "Authorization", which holds the workload's token when the workload is required.
+Task ReadUserToken(MessageReceivedContext context)
+{
+    context.Token = WorkloadIdentity.GetUserToken(context.Request, workloadRequired);
+    if (context.Token is null)
+    {
+        context.NoResult();
+    }
+
+    return Task.CompletedTask;
+}
+
 // Services
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddValidation();
@@ -114,16 +130,12 @@ builder.Services
     {
         options.ForwardDefaultSelector = context =>
         {
-            var authorization = context.Request.Headers.Authorization
-                .FirstOrDefault();
+            var token = WorkloadIdentity.GetUserToken(context.Request, workloadRequired);
 
-            if (authorization?.StartsWith(
-                "Bearer ", StringComparison.OrdinalIgnoreCase) != true)
+            if (token is null)
             {
                 return AuthSchemes.Internal;
             }
-
-            var token = authorization["Bearer ".Length..].Trim();
 
             try
             {
@@ -160,6 +172,7 @@ builder.Services
             //Lets authorization tell which scheme produced an identity (see ScopeAuthorization)
             AuthenticationType = AuthSchemes.Internal
         };
+        options.Events = new JwtBearerEvents { OnMessageReceived = ReadUserToken };
     })
     .AddJwtBearer(AuthSchemes.Entra, options =>
     {
@@ -184,17 +197,39 @@ builder.Services
 
         options.Events = new JwtBearerEvents
         {
+            OnMessageReceived = ReadUserToken,
+
             //The SPA and this API share an app registration, so an ID token issued to the SPA
-            //has this API as its audience too. Only access tokens carry "scp" or "roles".
+            //has this API as its audience too. Only a user's access token carries "scp": a
+            //workload's token has "roles" instead, and a workload must never pass as a user.
             OnTokenValidated = context =>
             {
-                if (context.Principal?.HasClaim(c => c.Type is "scp" or "roles") != true)
+                if (context.Principal?.HasClaim(c => c.Type == "scp") != true)
                 {
-                    context.Fail("Token is not an access token (no scp or roles claim).");
+                    context.Fail("Token is not a user access token (no scp claim).");
                 }
 
                 return Task.CompletedTask;
             }
+        };
+    })
+    //The Managed Identity token of the calling workload, always read from "Authorization".
+    //Who may call is decided in UseRequiredWorkloadIdentity.
+    .AddJwtBearer(AuthSchemes.Workload, options =>
+    {
+        options.Authority = authority;
+        options.Audience = audience;
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            ValidateIssuerSigningKey = true,
+            RequireSignedTokens = true,
+            ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+            AuthenticationType = AuthSchemes.Workload
         };
     });
 
@@ -296,6 +331,10 @@ app.Use(async (context, next) =>
 
 // Middleware
 app.UseExceptionHandler();
+if (workloadRequired)
+{
+    app.UseRequiredWorkloadIdentity();
+}
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -314,5 +353,9 @@ app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
 app.MapCollectionEndpoints();
 app.MapHealthChecks("/health");
-app.MapPerformanceEndpoints();
+//N+1 demo endpoints: anonymous and slow on purpose, so never outside a developer's machine
+if (app.Environment.IsDevelopment())
+{
+    app.MapPerformanceEndpoints();
+}
 app.Run();

@@ -1,17 +1,18 @@
 import { InjectionToken } from '@angular/core';
 
+import { environment } from '../environments/environment';
+
 /**
- * The one place the API base URL is defined.
+ * The one place the app reads the API base URL from; its value per build is in src/environments.
  *
- * It is a relative path ('/api'), not 'http://localhost:5013/api', because the
- * backend has no CORS policy: a browser on localhost:4200 calling localhost:5013
- * directly would be blocked. During `ng serve`, proxy.conf.json forwards /api to
- * the backend, so the browser only ever talks to its own origin.
+ * Development uses the relative '/api': `ng serve` forwards it (proxy.conf.json), so the browser
+ * only talks to its own origin. Production calls quotes-bff on another origin, whose CORS policy
+ * allows this site.
  *
- * Being an InjectionToken (with a default) lets a test or another environment
- * provide a different value without editing the service.
+ * Being an InjectionToken (with a default) lets a test provide a different value without editing
+ * the service.
  */
 export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', {
   providedIn: 'root',
-  factory: () => '/api',
+  factory: () => environment.apiBaseUrl,
 });

@@ -4,5 +4,7 @@
   <Project Path="QuotesApi.Benchmarks/QuotesApi.Benchmarks.csproj" />
   <Project Path="QuotesApi.Tests/QuotesApi.Tests.csproj" />
   <Project Path="QuotesApi/QuotesApi.csproj" />
+  <Project Path="QuotesBff.Tests/QuotesBff.Tests.csproj" />
+  <Project Path="QuotesBff/QuotesBff.csproj" />
   <Project Path="Tests.Domain/Tests.Domain.csproj" />
 </Solution>
