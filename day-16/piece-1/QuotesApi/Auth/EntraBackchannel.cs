@@ -4,7 +4,7 @@ using Polly;
 
 namespace QuotesApi.Auth;
 
-//The HTTP client the Entra JwtBearer scheme uses to download the tenant's OpenID Connect metadata
+//The HTTP client the Entra and Workload JwtBearer schemes use to download the tenant's OpenID Connect metadata
 //and signing keys. Incoming tokens are still validated locally; only those downloads go over HTTP.
 public sealed class EntraBackchannel
 {
@@ -62,10 +62,13 @@ public static class EntraBackchannelExtensions
                 });
             });
 
-        //Only the Entra scheme gets this client; InternalJwt never makes HTTP calls
-        services.AddOptions<JwtBearerOptions>(AuthSchemes.Entra)
-            .Configure<IHttpClientFactory>((options, httpClientFactory) =>
-                options.Backchannel = httpClientFactory.CreateClient(EntraBackchannel.ClientName));
+        //Only the schemes that validate Entra's tokens get this client; InternalJwt never makes HTTP calls
+        foreach (var scheme in new[] { AuthSchemes.Entra, AuthSchemes.Workload })
+        {
+            services.AddOptions<JwtBearerOptions>(scheme)
+                .Configure<IHttpClientFactory>((options, httpClientFactory) =>
+                    options.Backchannel = httpClientFactory.CreateClient(EntraBackchannel.ClientName));
+        }
 
         return services;
     }

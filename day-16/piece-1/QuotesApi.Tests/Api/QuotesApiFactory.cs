@@ -71,12 +71,15 @@ public sealed class QuotesApiFactory(SqlServerContainerFixture sqlServer) : WebA
             //(issuer + public keys) from Microsoft, the scheme gets a fixed copy with the test
             //key. Signature, issuer, audience, lifetime, algorithm and the access-token check
             //are still done by the app's own EntraJwt configuration.
-            services.Configure<JwtBearerOptions>(AuthSchemes.Entra, options =>
-                options.Configuration = new OpenIdConnectConfiguration
-                {
-                    Issuer = EntraIssuer,
-                    SigningKeys = { EntraSigningKey }
-                });
+            foreach (var scheme in new[] { AuthSchemes.Entra, AuthSchemes.Workload })
+            {
+                services.Configure<JwtBearerOptions>(scheme, options =>
+                    options.Configuration = new OpenIdConnectConfiguration
+                    {
+                        Issuer = EntraIssuer,
+                        SigningKeys = { EntraSigningKey }
+                    });
+            }
         });
     }
 
