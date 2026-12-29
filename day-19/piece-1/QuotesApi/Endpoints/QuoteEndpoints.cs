@@ -2,7 +2,8 @@ using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
 using QuotesApi.Auth;
-using QuotesApi.BackgroundJobs;
+using QuotesApi.Interfaces;
+using QuotesApi.Messaging;
 using QuotesApi.Models;
 using QuotesApi.QuotesCommandQueries.Commands;
 using QuotesApi.QuotesCommandQueries.Queries;
@@ -14,6 +15,9 @@ namespace QuotesApi.Endpoints;
 public static class QuoteEndpoints
 {
     private const int MaxPageSize = 100;
+
+    //The longest a POST waits for Service Bus; the SDK's own retries could take minutes
+    private static readonly TimeSpan PublishTimeout = TimeSpan.FromSeconds(10);
 
     public static WebApplication MapQuoteEndpoints(this WebApplication app)
     {
@@ -80,7 +84,9 @@ public static class QuoteEndpoints
         CreateQuoteRequest request,
         ClaimsPrincipal user,
         ISender sender,
-        IQuoteJobQueue jobQueue,
+        IQuoteEventPublisher eventPublisher,
+        IIdGenerator idGenerator,
+        IClock clock,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
@@ -92,13 +98,29 @@ public static class QuoteEndpoints
 
         var createdQuote = await sender.Send(command, cancellationToken);
 
-        //The quote is saved. This waits only for a free queue slot, never for the job itself.
-        //If the client disconnects during that wait, the quote stays saved but its job is lost.
-        await jobQueue.EnqueueAsync(new QuoteCreatedJob(createdQuote.Id), cancellationToken);
+        var quoteEvent = new QuoteCreatedEvent(
+            idGenerator.NewId(),
+            createdQuote.Id,
+            createdQuote.Author,
+            clock.UtcNow);
 
-        loggerFactory.CreateLogger(typeof(QuoteEndpoints)).LogInformation(
-            "Enqueued background job for quote {QuoteId}",
-            createdQuote.Id);
+        //DUAL WRITE: the quote is committed in SQL, and publishing is a second, separate write. If it
+        //fails, or the process dies in between, the event is lost. The Outbox Pattern would fix that.
+        //Still answer 201: the quote exists, and an error would make clients retry and create it twice.
+        //Not linked to the request's token: a client that disconnects now must not lose the event.
+        using var publishTimeout = new CancellationTokenSource(PublishTimeout);
+        try
+        {
+            await eventPublisher.PublishAsync(quoteEvent, publishTimeout.Token);
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger(typeof(QuoteEndpoints)).LogError(
+                exception,
+                "Quote {QuoteId} was saved but its event {MessageId} was not published",
+                createdQuote.Id,
+                quoteEvent.MessageId);
+        }
 
         return TypedResults.Created(
             $"/api/quotes/{createdQuote.Id}",

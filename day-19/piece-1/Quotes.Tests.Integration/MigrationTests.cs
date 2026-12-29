@@ -40,7 +40,7 @@ public class MigrationTests(SqlServerContainerFixture sqlServer)
             .SqlQueryRaw<string>("SELECT TABLE_NAME AS [Value] FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE'")
             .ToListAsync();
         string[] expectedTables =
-            ["__EFMigrationsHistory", "Quotes", "Collections", "CollectionItems", "Users", "RefreshTokens"];
+            ["__EFMigrationsHistory", "Quotes", "Collections", "CollectionItems", "Users", "RefreshTokens", "ProcessedMessages"];
         foreach (var table in expectedTables)
         {
             Assert.Contains(table, tables);

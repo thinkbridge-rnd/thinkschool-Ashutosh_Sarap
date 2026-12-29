@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using QuotesApi.Auth;
-using QuotesApi.BackgroundJobs;
 using QuotesApi.Data;
 using QuotesApi.Endpoints;
 using QuotesApi.Extensions;
@@ -115,10 +114,8 @@ builder.Services.AddTransient<IIdGenerator, GuidIdGenerator>();
 builder.Services.AddSingleton<JwtTokenGenerator>();
 builder.Services.AddScoped<RefreshTokenService>();
 
-//Singleton: the endpoint and the worker must share one queue. 100 waiting jobs is an assumed limit;
-//at 10 seconds a job that is already about 17 minutes of backlog.
-builder.Services.AddSingleton<IQuoteJobQueue>(new QuoteJobQueue(capacity: 100));
-builder.Services.AddHostedService<QuoteJobWorker>();
+//Service Bus publisher, EmailWorker and AnalyticsWorker
+builder.Services.AddMessaging(builder.Configuration, required: useAzure);
 
 //Polly retry, circuit breaker and timeout around Entra's metadata/signing-key downloads
 builder.Services.AddEntraBackchannel();

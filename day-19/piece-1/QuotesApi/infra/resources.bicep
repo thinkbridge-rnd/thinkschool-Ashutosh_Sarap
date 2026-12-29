@@ -64,6 +64,20 @@ module quotesApiIdentity 'br/public:avm/res/managed-identity/user-assigned-ident
     location: location
   }
 }
+
+// Topic, subscriptions and data roles for the API's identity
+module serviceBus './modules/service-bus.bicep' = {
+  name: 'service-bus'
+  params: {
+    namespaceName: '${abbrs.serviceBusNamespaces}${resourceToken}'
+    location: location
+    tags: tags
+    apiPrincipalId: quotesApiIdentity.outputs.principalId
+    developerPrincipalId: principalId
+    developerPrincipalType: principalType
+  }
+}
+
 module quotesApiFetchLatestImage './modules/fetch-container-image.bicep' = {
   name: 'quotesApi-fetch-image'
   params: {
@@ -108,6 +122,22 @@ module quotesApi 'br/public:avm/res/app/container-app:0.8.0' = {
             name: 'KeyVault__VaultUri'
             value: 'https://quotes-api-kv.vault.azure.net/'
           }
+          {
+            name: 'ServiceBus__FullyQualifiedNamespace'
+            value: serviceBus.outputs.fullyQualifiedNamespace
+          }
+          {
+            name: 'ServiceBus__TopicName'
+            value: serviceBus.outputs.topicName
+          }
+          {
+            name: 'ServiceBus__EmailSubscription'
+            value: serviceBus.outputs.emailSubscriptionName
+          }
+          {
+            name: 'ServiceBus__AnalyticsSubscription'
+            value: serviceBus.outputs.analyticsSubscriptionName
+          }
         ]
       }
     ]
@@ -128,3 +158,4 @@ module quotesApi 'br/public:avm/res/app/container-app:0.8.0' = {
 }
 output AZURE_CONTAINER_REGISTRY_ENDPOINT string = containerRegistry.outputs.loginServer
 output AZURE_RESOURCE_QUOTES_API_ID string = quotesApi.outputs.resourceId
+output AZURE_SERVICE_BUS_NAMESPACE string = serviceBus.outputs.fullyQualifiedNamespace

@@ -18,6 +18,8 @@ public class AppDbContext : DbContext
 
     public DbSet<RefreshToken> RefreshTokens { get; set; }
 
+    public DbSet<ProcessedMessage> ProcessedMessages { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<RefreshToken>(token =>
@@ -81,6 +83,18 @@ public class AppDbContext : DbContext
             //EF Core reads and writes the private _items field; callers only see a read-only view
             collection.Navigation(c => c.Items)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<ProcessedMessage>(message =>
+        {
+            message.HasKey(m => m.Id);
+
+            message.Property(m => m.SubscriptionName)
+                .IsRequired()
+                .HasMaxLength(ProcessedMessage.SubscriptionNameMaxLength);
+
+            //The guard against concurrent duplicates (see MessageDeduplicationService)
+            message.HasIndex(m => new { m.SubscriptionName, m.MessageId }).IsUnique();
         });
 
         modelBuilder.Entity<User>().HasData(

@@ -1,12 +1,14 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using QuotesApi.BackgroundJobs;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuotesApi.Data;
+using QuotesApi.Messaging;
 using QuotesApi.Models;
 
 namespace Quotes.Tests.Integration;
@@ -94,34 +96,59 @@ public class QuoteEndpointsTests(SqlServerContainerFixture sqlServer)
         Assert.Equal("alice", saved.OwnerId);
     }
 
-    //Real queue and real worker: each job takes 10 seconds, so the responses cannot have waited for one
+    private sealed class FakePublisher(Exception? failure = null) : IQuoteEventPublisher
+    {
+        public List<QuoteCreatedEvent> Events { get; } = [];
+
+        public Task PublishAsync(QuoteCreatedEvent quoteEvent, CancellationToken cancellationToken)
+        {
+            Events.Add(quoteEvent);
+            return failure is null ? Task.CompletedTask : Task.FromException(failure);
+        }
+    }
+
+    private static WebApplicationFactory<Program> WithPublisher(
+        QuotesWebApplicationFactory factory, IQuoteEventPublisher publisher) =>
+        factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IQuoteEventPublisher>();
+            services.AddSingleton(publisher);
+        }));
+
     [Fact]
-    public async Task CreateQuote_SeveralRequests_EnqueueJobsWithoutWaitingForThem()
+    public async Task CreateQuote_PublishesOneQuoteCreatedEvent()
     {
         using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
-        using var client = factory.CreateClient();
-        var token = factory.CreateInternalToken("alice");
-        var queue = factory.Services.GetRequiredService<IQuoteJobQueue>();
+        var publisher = new FakePublisher();
+        using var app = WithPublisher(factory, publisher);
+        using var client = app.CreateClient();
 
-        var stopwatch = Stopwatch.StartNew();
-        for (var i = 1; i <= 3; i++)
-        {
-            var response = await client.SendAsync(Request(
-                HttpMethod.Post, "/api/quotes", token, new { author = "Ada", text = $"Quote {i}" }));
-            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        }
+        var response = await client.SendAsync(Request(
+            HttpMethod.Post, "/api/quotes", factory.CreateInternalToken("alice"), new { author = "Ada", text = "Hello." }));
 
-        //Three jobs, one taken by the worker: two are left waiting
-        while (queue.Count != 2 && stopwatch.Elapsed < TimeSpan.FromSeconds(9))
-        {
-            await Task.Delay(20);
-        }
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<QuoteResponse>();
+        var quoteEvent = Assert.Single(publisher.Events);
+        Assert.NotEqual(Guid.Empty, quoteEvent.MessageId);
+        Assert.Equal(created!.Id, quoteEvent.QuoteId);
+        Assert.Equal("Ada", quoteEvent.Author);
+        Assert.Equal(factory.Clock.UtcNow, quoteEvent.CreatedAt);
+    }
 
-        Assert.Equal(2, queue.Count);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(9), $"Took {stopwatch.Elapsed}");
+    //The dual-write gap: the quote is kept and the client still gets its 201, but the event is lost
+    [Fact]
+    public async Task CreateQuote_PublishingFails_StillReturns201AndKeepsTheQuote()
+    {
+        using var factory = new QuotesWebApplicationFactory(sqlServer.ConnectionString);
+        using var app = WithPublisher(factory, new FakePublisher(new InvalidOperationException("Service Bus is down.")));
+        using var client = app.CreateClient();
 
-        using var scope = factory.Services.CreateScope();
-        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<AppDbContext>().Quotes.CountAsync());
+        var response = await client.SendAsync(Request(
+            HttpMethod.Post, "/api/quotes", factory.CreateInternalToken("alice"), new { author = "Ada", text = "Hello." }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var scope = app.Services.CreateScope();
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().Quotes.CountAsync());
     }
 
     //DEMONSTRATION TEST: error path

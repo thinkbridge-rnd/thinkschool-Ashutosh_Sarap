@@ -47,3 +47,4 @@ module resources 'resources.bicep' = {
 }
 output AZURE_CONTAINER_REGISTRY_ENDPOINT string = resources.outputs.AZURE_CONTAINER_REGISTRY_ENDPOINT
 output AZURE_RESOURCE_QUOTES_API_ID string = resources.outputs.AZURE_RESOURCE_QUOTES_API_ID
+output AZURE_SERVICE_BUS_NAMESPACE string = resources.outputs.AZURE_SERVICE_BUS_NAMESPACE
