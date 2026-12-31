@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Data;
+using QuotesApi.Diagnostics;
 
 namespace QuotesApi.Endpoints;
 
@@ -11,6 +12,10 @@ public static class PerformanceEndpoint
 
         performanceGroup.MapGet("/slow-authors", GetSlowAuthorsAsync);
         performanceGroup.MapGet("/slow-authors-fix", GetSlowAuthorsAsyncFix);
+
+        //Created once, so it counts from startup
+        var cacheStats = new CacheStatsListener();
+        performanceGroup.MapGet("/cache-stats", () => cacheStats.GetStats());
 
         return app;
     }

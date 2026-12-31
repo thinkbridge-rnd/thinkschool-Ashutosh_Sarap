@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Caching.Hybrid;
 using QuotesApi.Auth;
 using QuotesApi.Models;
 using QuotesApi.QuotesCommandQueries.Commands;
@@ -13,6 +14,16 @@ namespace QuotesApi.Endpoints;
 public static class QuoteEndpoints
 {
     private const int MaxPageSize = 100;
+
+    //On every cached page, so one call can invalidate all of them
+    private const string QuotesCacheTag = "quotes";
+
+    private static readonly HybridCacheEntryOptions QuotesCacheOptions = new()
+    {
+        Expiration = TimeSpan.FromMinutes(5),
+        //Shorter, because invalidation does not reach the memory of other app instances
+        LocalCacheExpiration = TimeSpan.FromMinutes(1)
+    };
 
     public static WebApplication MapQuoteEndpoints(this WebApplication app)
     {
@@ -27,7 +38,8 @@ public static class QuoteEndpoints
     }
 
     private static async Task<Results<Ok<PagedQuotesResponse>, ValidationProblem>> GetQuotesAsync(
-        ISender sender,
+        HybridCache cache,
+        IServiceScopeFactory scopeFactory,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken,
         int page = 1,
@@ -64,7 +76,19 @@ public static class QuoteEndpoints
             return TypedResults.ValidationProblem(errors);
         }
 
-        var response = await sender.Send(new GetQuotesQuery(page, size), cancellationToken);
+        //Concurrent requests for the same key share one run of this factory. It can outlive the request
+        //that started it, so it needs its own scope (and DbContext) instead of the request's.
+        var response = await cache.GetOrCreateAsync(
+            $"quotes:page:{page}:size:{size}",
+            async token =>
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+                return await sender.Send(new GetQuotesQuery(page, size), token);
+            },
+            QuotesCacheOptions,
+            [QuotesCacheTag],
+            cancellationToken);
 
         logger.LogInformation(
             "Retrieved {QuoteCount} quotes for page {Page} out of {TotalCount} in total",
@@ -79,6 +103,8 @@ public static class QuoteEndpoints
         CreateQuoteRequest request,
         ClaimsPrincipal user,
         ISender sender,
+        HybridCache cache,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         //The request body is validated before this runs; domain rules run in the handler (Quote.Create)
@@ -89,6 +115,7 @@ public static class QuoteEndpoints
 
         //Also saves the quote's event; OutboxRelay publishes it, so this request does not need Service Bus
         var createdQuote = await sender.Send(command, cancellationToken);
+        await InvalidateQuotesCacheAsync(cache, loggerFactory);
 
         return TypedResults.Created(
             $"/api/quotes/{createdQuote.Id}",
@@ -110,10 +137,34 @@ public static class QuoteEndpoints
     private static async Task<Results<NoContent, NotFound>> DeleteAsync(
         int id,
         IQuoteRepository quoteRepository,
+        HybridCache cache,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var deleted = await quoteRepository.DeleteAsync(id, cancellationToken);
+        if (deleted)
+        {
+            await InvalidateQuotesCacheAsync(cache, loggerFactory);
+        }
+
         return deleted ? TypedResults.NoContent() : TypedResults.NotFound();
+    }
+
+    //Call only after the database change is saved. No cancellation token: the change is already
+    //committed, so a client that disconnects now must not leave the old pages in the cache.
+    private static async Task InvalidateQuotesCacheAsync(HybridCache cache, ILoggerFactory loggerFactory)
+    {
+        try
+        {
+            await cache.RemoveByTagAsync(QuotesCacheTag);
+        }
+        catch (Exception exception)
+        {
+            //This instance's cache is already invalidated; only Redis was not reached. Failing the request
+            //would make the client retry a write that succeeded.
+            loggerFactory.CreateLogger(typeof(QuoteEndpoints))
+                .LogError(exception, "Could not invalidate cached quotes in Redis");
+        }
     }
 
     private static QuoteResponse ToResponse(Quote quote) =>

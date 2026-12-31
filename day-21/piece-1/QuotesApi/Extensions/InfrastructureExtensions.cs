@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Data;
+using QuotesApi.Diagnostics;
 using QuotesApi.Exceptions;
 using QuotesApi.Repositories;
 
@@ -15,7 +16,21 @@ public static class InfrastructureExtensions
         services.AddDbContext<AppDbContext>(options =>
             options.UseSqlServer(
                 WithResumeTimeout(configuration.GetConnectionString("DefaultConnection")),
-                sqlServer => sqlServer.EnableRetryOnFailure()));
+                sqlServer => sqlServer.EnableRetryOnFailure())
+            .AddInterceptors(SqlCommandCounter.Instance));
+
+        //L2 of HybridCache. Without a connection string HybridCache still works, with its in-memory L1 only.
+        var redisConnectionString = configuration.GetConnectionString("Redis");
+        if (!string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            services.AddStackExchangeRedisCache(options =>
+            {
+                options.Configuration = redisConnectionString;
+                options.InstanceName = "quotes-api:";
+            });
+        }
+
+        services.AddHybridCache();
 
         services.AddScoped<IQuoteRepository, QuoteRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();

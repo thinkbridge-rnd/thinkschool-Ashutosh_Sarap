@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using QuotesApi.QuotesCommandQueries.Queries;
 
@@ -18,7 +19,10 @@ public sealed record CreateQuoteRequest
 //A quote returned by the API
 public sealed record QuoteResponse(int Id, string Author, string? Text);
 
-//A page of quotes and its pagination metadata
+//A page of quotes and its pagination metadata.
+//ImmutableObject lets HybridCache hand the same instance to every request instead of deserializing a
+//copy per cache hit, so never modify a response after creating it.
+[ImmutableObject(true)]
 public sealed record PagedQuotesResponse(
     IReadOnlyList<QuoteReadModel> Items,
     int Page,
