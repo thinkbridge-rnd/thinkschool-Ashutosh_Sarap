@@ -1,0 +1,113 @@
+<section class="dashboard">
+  <header class="toolbar">
+    <h1>Quotes Dashboard</h1>
+    <div class="toolbar-actions">
+      @if (userEmail(); as email) {
+        <span data-testid="user-email">Logged in as {{ email }}</span>
+      }
+      <button
+        type="button"
+        class="refresh"
+        (click)="state.load()"
+        [disabled]="state.viewState() === 'loading'"
+      >
+        Refresh
+      </button>
+      <!-- Links because they navigate; styled as buttons. -->
+      <a class="button" routerLink="/login">Login</a>
+      <a class="button" routerLink="/quotes/new">Create Quote – Reactive Forms</a>
+      <a class="button" routerLink="/quotes/new-signal">Create Quote – Signal Forms</a>
+    </div>
+  </header>
+
+  <!-- Always in the DOM, so screen readers announce the text when it appears. -->
+  <p class="notice" role="status" data-testid="notice">{{ state.notice() }}</p>
+
+  <div class="controls">
+    <label>
+      Per page
+      <select
+        #sizeSelect
+        data-testid="page-size"
+        (change)="state.changePageSize(+sizeSelect.value)"
+        [disabled]="state.viewState() === 'loading'"
+      >
+        @for (size of pageSizeOptions; track size) {
+          <option [value]="size" [selected]="size === state.pageSize()">{{ size }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  @switch (state.viewState()) {
+    @case ('loading') {
+      <p class="state" data-testid="loading">Loading quotes…</p>
+    }
+    @case ('error') {
+      <div class="state error" role="alert" data-testid="error">
+        <p>{{ state.errorMessage() }}</p>
+        <button type="button" (click)="state.load()">Try again</button>
+      </div>
+    }
+    @case ('empty') {
+      <p class="state" data-testid="empty">No quotes found.</p>
+    }
+    @case ('success') {
+      <p class="summary" data-testid="summary">
+        Showing {{ state.quotes().length }} loaded quotes ({{ state.totalCount() }} in total)
+      </p>
+
+      <table class="quotes">
+        <thead>
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">Author</th>
+            <th scope="col">Text</th>
+            <th scope="col"><span class="visually-hidden">Details</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (quote of state.quotes(); track quote.id) {
+            <tr data-testid="quote-row">
+              <td>{{ quote.id }}</td>
+              <td>{{ quote.author }}</td>
+              <td>
+                @if (quote.text) {
+                  {{ quote.text }}
+                } @else {
+                  <em class="muted">(no text)</em>
+                }
+              </td>
+              <td>
+                <a
+                  class="button"
+                  [routerLink]="['/quotes', quote.id]"
+                  [attr.aria-label]="'Open quote ' + quote.id"
+                  >Open</a
+                >
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+
+  <nav class="pager" aria-label="Pagination">
+    <button
+      type="button"
+      (click)="state.goToPage(state.page() - 1)"
+      [disabled]="state.page() <= 1 || state.viewState() === 'loading'"
+    >
+      Previous
+    </button>
+    <span data-testid="page-info">Page {{ state.page() }} of {{ state.totalPages() }}</span>
+    <button
+      type="button"
+      (click)="state.goToPage(state.page() + 1)"
+      [disabled]="state.page() >= state.totalPages() || state.viewState() === 'loading'"
+    >
+      Next
+    </button>
+  </nav>
+</section>
