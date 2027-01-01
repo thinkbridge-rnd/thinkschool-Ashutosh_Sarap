@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PlacesBoard.Api/PlacesBoard.Api.csproj" />
+    <Project Path="src/PlacesBoard.Currency/PlacesBoard.Currency.csproj" />
+    <Project Path="src/PlacesBoard.Places/PlacesBoard.Places.csproj" />
+    <Project Path="src/PlacesBoard.Users/PlacesBoard.Users.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PlacesBoard.Places.Tests/PlacesBoard.Places.Tests.csproj" />
+  </Folder>
+</Solution>
