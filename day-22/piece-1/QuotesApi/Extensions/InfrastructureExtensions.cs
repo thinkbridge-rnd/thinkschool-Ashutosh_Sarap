@@ -1,5 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using QuotesApi.Data;
 using QuotesApi.Diagnostics;
 using QuotesApi.Exceptions;
@@ -28,6 +30,12 @@ public static class InfrastructureExtensions
                 options.Configuration = redisConnectionString;
                 options.InstanceName = "quotes-api:";
             });
+
+            //Replaces the plain Redis cache registered above, so HybridCache goes through Polly
+            services.AddSingleton<RedisCache>();
+            services.AddSingleton<IDistributedCache>(provider => new ResilientRedisCache(
+                provider.GetRequiredService<RedisCache>(),
+                provider.GetRequiredService<ILogger<ResilientRedisCache>>()));
         }
 
         services.AddHybridCache();
