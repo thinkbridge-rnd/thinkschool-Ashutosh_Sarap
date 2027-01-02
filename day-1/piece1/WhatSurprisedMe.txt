@@ -1,3 +1,0 @@
-Node.js can execute TypeScript without compiling it into JavaScript files first.
-On the other hand C# needs to convert the code into intermediate language which then is converted into machine code via CLR using JIT compilation
-What i found surprising is that TypeScript does not need to go through a compilation step while C# code goes through multiple conversion and then finally gets executed

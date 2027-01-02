@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\PlacesBoard.Places\PlacesBoard.Places.csproj" />
+    <ProjectReference Include="..\PlacesBoard.Currency\PlacesBoard.Currency.csproj" />
+    <ProjectReference Include="..\PlacesBoard.Users\PlacesBoard.Users.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
